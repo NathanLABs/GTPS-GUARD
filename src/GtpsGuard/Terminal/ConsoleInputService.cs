@@ -5,7 +5,8 @@ using Microsoft.Extensions.Logging;
 namespace GtpsGuard.Terminal;
 
 internal sealed class ConsoleInputService(
-    CommandDispatcher dispatcher, Action<string> writeLine, ILogger<ConsoleInputService> logger) : IHostedService
+    CommandDispatcher dispatcher, Func<string?> readLine, bool isKeyboard, Action<string> writeLine,
+    ILogger<ConsoleInputService> logger) : IHostedService
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -19,11 +20,23 @@ internal sealed class ConsoleInputService(
     {
         try
         {
-            while (Console.In.ReadLine() is { } line)
+            while (true)
             {
-                var answer = dispatcher.Execute(line);
-                if (answer.Length > 0)
-                    writeLine(answer);
+                if (readLine() is { } line)
+                {
+                    var answer = dispatcher.Execute(line);
+                    if (answer.Length > 0)
+                        writeLine(answer);
+                }
+                else if (isKeyboard)
+                {
+                    // kepencet Ctrl+Z
+                    Thread.Sleep(200);
+                }
+                else
+                {
+                    return;
+                }
             }
         }
         catch (Exception error)

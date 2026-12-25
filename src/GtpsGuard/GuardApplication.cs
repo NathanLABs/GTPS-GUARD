@@ -25,11 +25,11 @@ internal sealed class GuardApplication(ConfigStore config, ConsoleSession consol
         using var screen = new BackgroundLineWriter(
             new ConsoleOutput(), _time, lost => $"({lost} baris tidak ditampilkan)");
         using var file = new BackgroundLineWriter(
-            new RollingLogFile(ReadLogOptions, _time), _time,
+            new RollingLogFile(() => config.LogFile, _time), _time,
             lost => LogLine.ForFile(NewEntry(LogLevel.Warning, $"{lost} baris log tidak tersimpan")));
         file.OutputFailed += error => screen.Post(
             LogLine.ForConsole(NewEntry(
-                LogLevel.Error, $"Log tidak bisa ditulis ke {ReadLogOptions().Folder}, akan dicoba lagi", error)),
+                LogLevel.Error, $"Log tidak bisa ditulis ke {config.LogFile.Folder}, akan dicoba lagi", error)),
             important: true);
 
         using var host = BuildHost(file, screen);
@@ -78,6 +78,10 @@ internal sealed class GuardApplication(ConfigStore config, ConsoleSession consol
                 logger.LogInformation("File pengaturan baru dibuat di {Path}", config.FilePath);
                 break;
 
+            case ConfigSource.Restored:
+                logger.LogWarning("{Path} tidak ada, jadi dikembalikan dari config.lastgood.json", config.FilePath);
+                break;
+
             case ConfigSource.LastGoodCopy:
                 logger.LogWarning(
                     "{Path} tidak bisa dipakai, jadi salinan terakhir yang benar dipakai. Perbaiki lalu ketik reload",
@@ -87,13 +91,6 @@ internal sealed class GuardApplication(ConfigStore config, ConsoleSession consol
 
         foreach (var problem in startup.Problems)
             logger.LogWarning("Pengaturan perlu diperiksa: {Problem}", problem);
-
-        if (startup.Source != ConfigSource.File && File.Exists(config.FilePath + ".txt"))
-        {
-            logger.LogWarning(
-                "Ada file {Name}.txt. Windows menyembunyikan akhiran .txt, jadi ganti namanya menjadi {Name}",
-                Path.GetFileName(config.FilePath), Path.GetFileName(config.FilePath));
-        }
 
         logger.LogInformation(
             "Mode {Mode}. Ketik help untuk melihat daftar perintah", StatusText.Mode(config.Current.Mode));
@@ -126,7 +123,7 @@ internal sealed class GuardApplication(ConfigStore config, ConsoleSession consol
 
         builder.Services
             .AddSingleton<IGuardCommand>(services => new StatusCommand(
-                () => ReadStatus(services.GetRequiredService<TrafficMonitor>())))
+                () => ReadStatus(services.GetRequiredService<TrafficMonitor>(), file)))
             .AddSingleton<IGuardCommand>(new ModeCommand(config))
             .AddSingleton<IGuardCommand>(services => new ReloadCommand(
                 config, services.GetRequiredService<ILogger<ReloadCommand>>()))
@@ -135,18 +132,17 @@ internal sealed class GuardApplication(ConfigStore config, ConsoleSession consol
             .AddSingleton<CommandDispatcher>()
             .AddHostedService(services => new ConsoleInputService(
                 services.GetRequiredService<CommandDispatcher>(),
+                Console.In.ReadLine,
+                isKeyboard: !Console.IsInputRedirected,
                 line => screen.Post(line, important: true),
                 services.GetRequiredService<ILogger<ConsoleInputService>>()));
 
         return builder.Build();
     }
 
-    private GuardStatus ReadStatus(TrafficMonitor monitor) => new(
+    private GuardStatus ReadStatus(TrafficMonitor monitor, BackgroundLineWriter file) => new(
         config.Current, monitor.Latest, OpenUdpPorts.Read(), _time.GetElapsedTime(_startedAt),
-        config.FilePath, ReadLogOptions().Folder);
-
-    private LogFileOptions ReadLogOptions() =>
-        LogFileOptions.From(config.Current.Logging, Path.GetDirectoryName(config.FilePath)!);
+        config.FilePath, config.UsesLastGoodCopy, config.LogFile.Folder, file.IsFailing);
 
     private LogEntry NewEntry(LogLevel level, string message, Exception? error = null) =>
         new(_time.GetLocalNow(), level, "Log", message, error);

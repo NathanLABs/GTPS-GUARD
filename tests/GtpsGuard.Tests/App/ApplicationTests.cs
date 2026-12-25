@@ -96,6 +96,40 @@ public sealed class ApplicationTests : IDisposable
     }
 
     [Fact]
+    public async Task Folder_that_cannot_hold_a_config_gets_its_own_explanation()
+    {
+        File.WriteAllText(_folder.PathOf("penghalang"), "");
+        using var app = new RunningApp("--config", _folder.PathOf(@"penghalang\config.json"));
+
+        Assert.Equal(2, await app.WaitForExit());
+        Assert.Contains("tidak bisa dibuat", app.Output);
+    }
+
+    [Fact]
+    public async Task Application_ends_even_when_nobody_reads_its_output()
+    {
+        var start = new ProcessStartInfo(RunningApp.ExePath, ["--config", _configPath])
+        {
+            RedirectStandardInput = true, RedirectStandardOutput = true, CreateNoWindow = true
+        };
+        using var process = Process.Start(start)!;
+        try
+        {
+            for (var i = 0; i < 300; i++)
+                await process.StandardInput.WriteLineAsync("help");
+            await process.StandardInput.WriteLineAsync("exit");
+            await process.StandardInput.FlushAsync(TestContext.Current.CancellationToken);
+
+            Assert.True(process.WaitForExit(TimeSpan.FromSeconds(15)));
+        }
+        finally
+        {
+            if (!process.HasExited)
+                process.Kill();
+        }
+    }
+
+    [Fact]
     public async Task Application_keeps_running_when_there_is_no_keyboard()
     {
         using var app = Start();
@@ -138,6 +172,8 @@ public sealed class ApplicationTests : IDisposable
 
     private sealed class RunningApp : IDisposable
     {
+        public static readonly string ExePath = Path.Combine(AppContext.BaseDirectory, "GTPS-GUARD.exe");
+
         private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
 
         private readonly StringBuilder _output = new();
@@ -146,7 +182,7 @@ public sealed class ApplicationTests : IDisposable
 
         public RunningApp(params string[] arguments)
         {
-            var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "GTPS-GUARD.exe"), arguments)
+            var start = new ProcessStartInfo(ExePath, arguments)
             {
                 RedirectStandardInput = true,
                 RedirectStandardOutput = true,

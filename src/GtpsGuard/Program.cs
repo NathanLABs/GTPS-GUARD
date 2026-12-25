@@ -51,8 +51,9 @@ internal static class Program
         var startup = ConfigStore.Open(options.ConfigPath, RdpPorts.Read);
         if (startup.Store is not { } config)
         {
-            Console.Error.WriteLine($"GTPS-GUARD tidak dijalankan karena {options.ConfigPath} belum benar.");
-            Console.Error.WriteLine("Yang perlu diperbaiki:");
+            Console.Error.WriteLine(startup.Source == ConfigSource.NewDefault
+                ? $"{options.ConfigPath} tidak bisa dibuat. Pindahkan GTPS-GUARD ke folder lain, misalnya C:\\GTPS-GUARD, atau jalankan sebagai Administrator."
+                : $"GTPS-GUARD tidak dijalankan karena {options.ConfigPath} belum benar. Yang perlu diperbaiki:");
             foreach (var problem in startup.Problems)
                 Console.Error.WriteLine($"  - {problem}");
             return InvalidSettings;
