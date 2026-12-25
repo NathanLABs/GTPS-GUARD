@@ -8,6 +8,7 @@ Setelah mengubah file ini, simpan lalu ketik `reload` di jendela GTPS-GUARD. Tid
 
 - Huruf besar dan kecil dibedakan. `summaryMinutes` benar, `SummaryMinutes` tidak.
 - Teks memakai tanda kutip, angka tidak: `"level": "info"`, `"retentionDays": 14`.
+- Angka ditulis tanpa titik pemisah: `30000`, bukan `30.000`.
 - Baris yang diawali `//` adalah catatan dan tidak dibaca.
 - Pengaturan yang tidak ditulis memakai nilai bawaan.
 - Untuk lokasi folder, tulis `"C:/logs"` atau `"C:\\logs"`. Satu garis miring terbalik punya arti khusus di JSON.
@@ -60,12 +61,12 @@ Yang dihitung adalah semua paket UDP yang masuk ke server, termasuk yang menuju 
 | Pengaturan | Bawaan | Nilai yang boleh |
 |---|---|---|
 | `directory` | `"logs"` | nama folder |
-| `level` | `"info"` | `"debug"`, `"info"`, `"warning"`, `"error"` |
+| `level` | `"info"` | `"debug"`, `"info"`, `"warning"` |
 | `maxFileSizeMb` | `20` | 1 sampai 500 |
 | `maxTotalSizeMb` | `500` | 20 sampai 100000, minimal 2 kali `maxFileSizeMb` |
 | `retentionDays` | `14` | 1 sampai 365 |
 
-`directory` yang ditulis tanpa nama drive dihitung dari folder `config.json`.
+`directory` yang ditulis tanpa nama drive dihitung dari folder `config.json`. Kalau foldernya tidak bisa ditulis, `reload` ditolak dan log tetap masuk ke folder lama.
 
 `level` menentukan catatan paling ringan yang ikut ditulis. Dengan `"warning"`, ringkasan trafik tidak lagi muncul, sedangkan awal dan akhir serangan tetap tercatat.
 
@@ -76,7 +77,8 @@ File log baru dibuat setiap hari, atau lebih cepat kalau ukurannya mencapai `max
 | Keadaan | Yang terjadi |
 |---|---|
 | Salah, lalu `reload` | Ditolak. Pengaturan lama tetap dipakai dan semua kesalahan ditampilkan. |
-| Salah atau hilang saat GTPS-GUARD dinyalakan | `config.lastgood.json` dipakai dan peringatan ditampilkan. |
+| Salah saat GTPS-GUARD dinyalakan | `config.lastgood.json` dipakai dan peringatan ditampilkan. `config.json` tidak diubah. |
+| Hilang saat GTPS-GUARD dinyalakan | Dikembalikan dari `config.lastgood.json`. |
 | Salah saat pertama kali dinyalakan, belum ada `config.lastgood.json` | GTPS-GUARD tidak berjalan dan semua kesalahan ditampilkan. |
 | Ada nama pengaturan yang tidak dikenal saat dinyalakan | Pengaturan itu diabaikan dan peringatan ditampilkan. |
 

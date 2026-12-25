@@ -24,7 +24,7 @@
 
   "logging": {
     "directory": "logs", // tulis C:/logs, jangan pakai satu backslash
-    "level": "info", // debug, info, warning, error
+    "level": "info", // debug, info, warning
     "maxFileSizeMb": 20,
     "maxTotalSizeMb": 500,
     "retentionDays": 14

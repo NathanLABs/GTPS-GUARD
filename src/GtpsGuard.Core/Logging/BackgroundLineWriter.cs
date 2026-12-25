@@ -62,6 +62,9 @@ public sealed class BackgroundLineWriter : IDisposable
 
     public void Dispose()
     {
+        if (_queue.IsAddingCompleted)
+            return;
+
         _queue.CompleteAdding();
         _thread.Join(ShutdownTimeout);
     }

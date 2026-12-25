@@ -74,7 +74,7 @@ public sealed class ConfigStoreTests : IDisposable
     }
 
     [Fact]
-    public void Missing_file_after_a_good_run_falls_back_to_the_last_good_copy()
+    public void Missing_file_after_a_good_run_is_restored_from_the_last_good_copy()
     {
         WriteConfig(summaryMinutes: 7);
         Open();
@@ -82,9 +82,103 @@ public sealed class ConfigStoreTests : IDisposable
 
         var startup = Open();
 
-        Assert.Equal(ConfigSource.LastGoodCopy, startup.Source);
+        Assert.Equal(ConfigSource.Restored, startup.Source);
         Assert.Equal(7, startup.Store?.Current.Monitor.SummaryMinutes);
+        Assert.False(startup.Store?.UsesLastGoodCopy);
+        Assert.Contains("7", File.ReadAllText(_path));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void File_saved_as_txt_by_notepad_is_pointed_out_instead_of_replaced(bool ranBefore)
+    {
+        WriteConfig(summaryMinutes: 7);
+        if (ranBefore)
+            Open();
+        File.Move(_path, _path + ".txt");
+
+        var startup = Open();
+
+        Assert.Equal(ranBefore, startup.Store is not null);
+        Assert.Contains("config.json.txt", Assert.Single(startup.Problems).Message);
         Assert.False(File.Exists(_path));
+    }
+
+    [Fact]
+    public void Folder_of_a_new_config_file_is_created()
+    {
+        var path = _folder.PathOf(@"baru\lagi\config.json");
+
+        Assert.NotNull(ConfigStore.Open(path, () => _rdpPorts).Store);
+        Assert.True(File.Exists(path));
+    }
+
+    [Fact]
+    public void Config_that_cannot_be_created_is_reported_as_such()
+    {
+        File.WriteAllText(_folder.PathOf("penghalang"), "");
+
+        var startup = ConfigStore.Open(_folder.PathOf(@"penghalang\config.json"), () => _rdpPorts);
+
+        Assert.Null(startup.Store);
+        Assert.Equal(ConfigSource.NewDefault, startup.Source);
+        Assert.Single(startup.Problems);
+    }
+
+    [Fact]
+    public void Reload_refuses_a_log_folder_that_cannot_be_used()
+    {
+        WriteConfig(summaryMinutes: 7);
+        var store = OpenStore();
+        File.WriteAllText(_folder.PathOf("penghalang"), "");
+        File.WriteAllText(_path, """{ "logging": { "directory": "penghalang" } }""");
+
+        var result = store.Reload();
+
+        Assert.Null(result.Config);
+        Assert.Equal("logging.directory", Assert.Single(result.Problems).Location);
+        Assert.Equal("logs", store.Current.Logging.Directory);
+        Assert.Equal("logs", OpenAfterBreaking().Current.Logging.Directory);
+    }
+
+    [Fact]
+    public void Log_folder_problem_at_start_is_a_warning_and_does_not_block_other_changes()
+    {
+        File.WriteAllText(_folder.PathOf("penghalang"), "");
+        File.WriteAllText(_path, """{ "logging": { "directory": "penghalang" } }""");
+
+        var startup = Open();
+        File.WriteAllText(_path, """{ "logging": { "directory": "penghalang" }, "monitor": { "summaryMinutes": 9 } }""");
+        var reload = startup.Store!.Reload();
+
+        Assert.Equal("logging.directory", Assert.Single(startup.Problems).Location);
+        Assert.Equal(9, reload.Config?.Monitor.SummaryMinutes);
+    }
+
+    [Fact]
+    public void Checking_the_log_folder_leaves_nothing_behind()
+    {
+        WriteConfig(summaryMinutes: 7);
+        OpenStore();
+
+        Assert.Empty(Directory.GetFiles(_folder.PathOf("logs")));
+    }
+
+    [Fact]
+    public void Use_of_the_last_good_copy_is_visible_until_a_reload_succeeds()
+    {
+        WriteConfig(summaryMinutes: 7);
+        OpenStore();
+        var store = OpenAfterBreaking();
+        Assert.True(store.UsesLastGoodCopy);
+
+        store.Reload();
+        Assert.True(store.UsesLastGoodCopy);
+
+        WriteConfig(summaryMinutes: 8);
+        store.Reload();
+        Assert.False(store.UsesLastGoodCopy);
     }
 
     [Fact]
@@ -175,6 +269,12 @@ public sealed class ConfigStoreTests : IDisposable
     }
 
     private ConfigStartup Open() => ConfigStore.Open(_path, () => _rdpPorts);
+
+    private ConfigStore OpenAfterBreaking()
+    {
+        File.WriteAllText(_path, "{ salah");
+        return OpenStore();
+    }
 
     private ConfigStore OpenStore() => Assert.IsType<ConfigStore>(Open().Store);
 

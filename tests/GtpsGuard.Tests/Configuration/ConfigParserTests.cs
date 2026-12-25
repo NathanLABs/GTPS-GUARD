@@ -222,12 +222,41 @@ public class ConfigParserTests
         Assert.StartsWith("baris 3", problem.Location);
     }
 
-    [Fact]
-    public void Single_backslash_in_a_windows_path_gets_a_specific_hint()
+    [Theory]
+    [InlineData("""C:\logs""")]
+    [InlineData("""C:\users\admin\logs""")]
+    [InlineData("""D:\udp-logs""")]
+    [InlineData("""D:\udada""")]
+    public void Single_backslash_in_a_windows_path_gets_a_specific_hint(string folder)
     {
-        var problem = ParseSingleProblem("""{ "logging": { "directory": "C:\logs" } }""");
+        var problem = ParseSingleProblem($$"""{ "logging": { "directory": "{{folder}}" } }""");
 
         Assert.Contains(@"\\", problem.Message);
+    }
+
+    [Theory]
+    [InlineData("30.000", "30000")]
+    [InlineData("1.000.000", "1000000")]
+    public void Number_written_with_dots_is_explained(string written, string expected)
+    {
+        var problem = ParseSingleProblem($$"""{ "attackDetection": { "udp": { "packetsPerSecond": {{written}} } } }""");
+
+        Assert.Contains("tanpa titik", problem.Message);
+        Assert.Contains(expected, problem.Message);
+    }
+
+    [Fact]
+    public void Folder_name_damaged_by_the_wrong_encoding_is_refused()
+    {
+        var problem = ParseSingleProblem("""{ "logging": { "directory": "D:/Caf\uFFFD" } }""");
+
+        Assert.Contains("UTF-8", problem.Message);
+    }
+
+    [Fact]
+    public void Level_that_would_hide_attacks_is_refused()
+    {
+        Assert.Equal("logging.level", ParseSingleProblem("""{ "logging": { "level": "error" } }""").Location);
     }
 
     [Theory]

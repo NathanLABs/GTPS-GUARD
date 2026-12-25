@@ -5,7 +5,7 @@ namespace GtpsGuard.Commands;
 
 public sealed record GuardStatus(
     GuardConfig Config, MonitorSnapshot? Snapshot, IReadOnlySet<int> OpenUdpPorts, TimeSpan Uptime,
-    string ConfigPath, string LogFolder);
+    string ConfigPath, bool UsesLastGoodCopy, string LogFolder, bool LogIsFailing);
 
 public static class StatusText
 {
@@ -49,8 +49,10 @@ public static class StatusText
             : $"belum ada program yang membuka UDP {port}")));
 
         rows.Add(("Berjalan selama", Wording.Duration(status.Uptime)));
-        rows.Add(("Config", status.ConfigPath));
-        rows.Add(("Log", status.LogFolder));
+        rows.Add(("Config", status.UsesLastGoodCopy
+            ? $"{status.ConfigPath} bermasalah, yang dipakai config.lastgood.json"
+            : status.ConfigPath));
+        rows.Add(("Log", status.LogIsFailing ? $"{status.LogFolder} (sedang tidak bisa ditulis)" : status.LogFolder));
 
         var width = rows.Max(r => r.Label.Length);
         return string.Join(Environment.NewLine, rows.Select(r => $"{r.Label.PadRight(width)}  {r.Value}"));

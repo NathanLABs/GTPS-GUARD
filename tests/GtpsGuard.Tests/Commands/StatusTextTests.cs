@@ -11,7 +11,7 @@ public class StatusTextTests
 
     private static readonly GuardStatus Status = new(
         Config, Busy, OpenUdpPorts: new HashSet<int> { 17091 }, Uptime: TimeSpan.FromMinutes(133),
-        ConfigPath: @"C:\guard\config.json", LogFolder: @"C:\guard\logs");
+        ConfigPath: @"C:\guard\config.json", UsesLastGoodCopy: false, LogFolder: @"C:\guard\logs", LogIsFailing: false);
 
     [Fact]
     public void One_line_status_fits_a_console_and_carries_the_live_figures()
@@ -55,6 +55,18 @@ public class StatusTextTests
 
         Assert.Contains(lines, line => line.Contains("17091") && line.Contains("aktif"));
         Assert.Contains(lines, line => line.Contains("17092") && line.Contains("belum ada program"));
+    }
+
+    [Fact]
+    public void Full_status_admits_when_the_last_good_copy_is_used_or_the_log_fails()
+    {
+        var healthy = StatusText.Full(Status);
+        var troubled = StatusText.Full(Status with { UsesLastGoodCopy = true, LogIsFailing = true });
+
+        Assert.DoesNotContain("lastgood", healthy);
+        Assert.DoesNotContain("tidak bisa ditulis", healthy);
+        Assert.Contains("config.lastgood.json", troubled);
+        Assert.Contains("tidak bisa ditulis", troubled);
     }
 
     [Fact]

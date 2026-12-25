@@ -1,8 +1,9 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace GtpsGuard.Configuration;
 
-internal sealed class ConfigSection(JsonElement element, string path, List<ConfigProblem> problems)
+internal sealed partial class ConfigSection(JsonElement element, string path, List<ConfigProblem> problems)
 {
     private static readonly char[] InvalidDirectoryChars = [.. Path.GetInvalidPathChars(), '*', '?', '<', '>', '"'];
 
@@ -31,10 +32,12 @@ internal sealed class ConfigSection(JsonElement element, string path, List<Confi
         if (value.ValueKind == JsonValueKind.String)
             return Reject(key, "harus berupa angka tanpa tanda kutip", fallback);
 
-        if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var number) || number < min || number > max)
-            return Reject(key, $"harus bilangan bulat dari {min} sampai {max}, bukan {Shorten(value)}", fallback);
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) && number >= min && number <= max)
+            return number;
 
-        return number;
+        return Reject(key, DottedNumber().IsMatch(value.GetRawText())
+            ? $"tulis angkanya tanpa titik: {value.GetRawText().Replace(".", "")}"
+            : $"harus bilangan bulat dari {min} sampai {max}, bukan {Shorten(value)}", fallback);
     }
 
     public bool Boolean(string key, bool fallback)
@@ -47,14 +50,14 @@ internal sealed class ConfigSection(JsonElement element, string path, List<Confi
             : Reject(key, "harus true atau false tanpa tanda kutip", fallback);
     }
 
-    public T Choice<T>(string key, T fallback, IReadOnlyDictionary<string, T> choices)
+    public T Choice<T>(string key, T fallback, IReadOnlyDictionary<string, T> choices, string note = "")
     {
         if (!TryGet(key, out var value))
             return fallback;
 
         return value.ValueKind == JsonValueKind.String && choices.TryGetValue(value.GetString()!, out var chosen)
             ? chosen
-            : Reject(key, $"harus salah satu dari {Quote(choices.Keys)}, bukan {Shorten(value)}", fallback);
+            : Reject(key, $"pilihannya {Quote(choices.Keys)}, bukan {Shorten(value)}. {note}".TrimEnd('.', ' '), fallback);
     }
 
     public string Directory(string key, string fallback)
@@ -67,6 +70,9 @@ internal sealed class ConfigSection(JsonElement element, string path, List<Confi
 
         // "C:\temp" valid di JSON, tapi \t-nya jadi Tab
         var directory = value.GetString()!;
+        if (directory.Contains('\uFFFD'))
+            return Reject(key, "ada huruf yang tidak terbaca. Simpan ulang config.json dengan encoding UTF-8", fallback);
+
         return directory.IndexOfAny(InvalidDirectoryChars) < 0
             ? directory
             : Reject(key, @"berisi karakter yang tidak boleh ada di nama folder. Tulis seperti ""C:/logs"" atau ""C:\\logs""", fallback);
@@ -156,6 +162,9 @@ internal sealed class ConfigSection(JsonElement element, string path, List<Confi
     private string LocationOf(string key) => path.Length == 0 ? key : $"{path}.{key}";
 
     private static string Quote(IEnumerable<string> values) => string.Join(", ", values.Select(v => $"\"{v}\""));
+
+    [GeneratedRegex(@"\A[0-9]{1,3}(\.[0-9]{3})+\z")]
+    private static partial Regex DottedNumber();
 
     private static string Shorten(JsonElement value)
     {

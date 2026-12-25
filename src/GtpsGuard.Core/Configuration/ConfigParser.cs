@@ -1,12 +1,16 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 
 namespace GtpsGuard.Configuration;
 
-public static class ConfigParser
+public static partial class ConfigParser
 {
     private const int MaxGamePorts = 16;
+
+    private const string BackslashHint =
+        @"garis miring terbalik harus ditulis dua kali, contoh ""C:\\logs"". Bisa juga memakai ""C:/logs""";
 
     private static readonly JsonDocumentOptions JsonOptions = new()
     {
@@ -16,16 +20,14 @@ public static class ConfigParser
 
     private static readonly Dictionary<string, GuardMode> Modes = new()
     {
-        ["monitor"] = GuardMode.Monitor,
-        ["protect"] = GuardMode.Protect
+        ["monitor"] = GuardMode.Monitor
     };
 
     private static readonly Dictionary<string, LogLevel> LogLevels = new()
     {
         ["debug"] = LogLevel.Debug,
         ["info"] = LogLevel.Information,
-        ["warning"] = LogLevel.Warning,
-        ["error"] = LogLevel.Error
+        ["warning"] = LogLevel.Warning
     };
 
     public static ConfigResult Parse(string json, IReadOnlySet<int> rdpPorts)
@@ -47,10 +49,17 @@ public static class ConfigParser
 
             var problems = new List<ConfigProblem>();
             var root = new ConfigSection(document.RootElement, "", problems);
-            var config = Read(root, rdpPorts);
-            root.RejectUnknownKeys();
-
-            return new ConfigResult(problems.All(p => p.IsUnknownKey) ? config : null, problems);
+            try
+            {
+                var config = Read(root, rdpPorts);
+                root.RejectUnknownKeys();
+                return new ConfigResult(problems.All(p => p.IsUnknownKey) ? config : null, problems);
+            }
+            catch (InvalidOperationException)
+            {
+                // teks kayak "D:\udada" kebaca sebagai kode huruf yang rusak
+                return new ConfigResult(null, [new ConfigProblem("config.json", BackslashHint)]);
+            }
         }
     }
 
@@ -60,7 +69,7 @@ public static class ConfigParser
 
         return new GuardConfig
         {
-            Mode = ReadMode(root, defaults.Mode),
+            Mode = root.Choice("mode", defaults.Mode, Modes, "Mode protect belum tersedia di versi ini"),
             Game = root.Section("game", game => new GameConfig
             {
                 UdpPorts = game.Ports("udpPorts", defaults.Game.UdpPorts, MaxGamePorts, rdpPorts)
@@ -76,15 +85,6 @@ public static class ConfigParser
             }),
             Logging = root.Section("logging", logging => ReadLogging(logging, defaults.Logging))
         };
-    }
-
-    private static GuardMode ReadMode(ConfigSection root, GuardMode fallback)
-    {
-        var mode = root.Choice("mode", fallback, Modes);
-        if (mode == GuardMode.Protect)
-            root.Reject("mode", "\"protect\" belum tersedia karena versi ini belum bisa memblokir. Pakai \"monitor\"");
-
-        return mode;
     }
 
     private static UdpAttackConfig ReadUdpAttack(ConfigSection udp, UdpAttackConfig defaults) => new()
@@ -117,11 +117,7 @@ public static class ConfigParser
         var line = json.Split('\n').ElementAtOrDefault(lineIndex)?.TrimEnd('\r') ?? "";
         var column = CharacterIndex(line, (int)(error.BytePositionInLine ?? 0));
 
-        var message = HasBackslashNear(line, column)
-            ? @"garis miring terbalik harus ditulis dua kali, contoh ""C:\\logs"". Bisa juga memakai ""C:/logs"""
-            : "tulisan JSON salah. Periksa koma, tanda kutip, dan kurung di baris ini dan baris sebelumnya";
-
-        return new ConfigProblem($"baris {lineIndex + 1}, kolom {column + 1}", message);
+        return new ConfigProblem($"baris {lineIndex + 1}, kolom {column + 1}", ExplainSyntaxError(line, column));
     }
 
     private static int CharacterIndex(string line, int bytePosition)
@@ -130,6 +126,17 @@ public static class ConfigParser
         return Encoding.UTF8.GetCharCount(bytes, 0, Math.Clamp(bytePosition, 0, bytes.Length));
     }
 
-    private static bool HasBackslashNear(string line, int column) =>
-        line.ElementAtOrDefault(column) == '\\' || line.ElementAtOrDefault(column - 1) == '\\';
+    private static string ExplainSyntaxError(string line, int column)
+    {
+        var start = Math.Max(0, column - 6);
+        if (line.IndexOf('\\', start, Math.Min(line.Length, column + 1) - start) >= 0)
+            return BackslashHint;
+
+        return DottedNumber().Match(line) is { Success: true } number
+            ? $"tulis angkanya tanpa titik: {number.Value.Replace(".", "")}"
+            : "tulisan JSON salah. Periksa koma, tanda kutip, dan kurung di baris ini dan baris sebelumnya";
+    }
+
+    [GeneratedRegex(@"[0-9]{1,3}(\.[0-9]{3}){2,}")]
+    private static partial Regex DottedNumber();
 }

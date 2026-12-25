@@ -61,14 +61,6 @@ public sealed class BuiltInCommandTests : IDisposable
     }
 
     [Fact]
-    public void Mode_with_an_unknown_value_lists_the_choices()
-    {
-        var answer = new ModeCommand(_config).Execute(["galak"]);
-
-        Assert.Contains("mode [monitor|protect]", answer);
-    }
-
-    [Fact]
     public void Exit_asks_the_application_to_stop()
     {
         var stopped = 0;

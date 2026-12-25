@@ -6,14 +6,13 @@ public sealed class ModeCommand(ConfigStore config) : IGuardCommand
 {
     public string Name => "mode";
 
-    public string Arguments => "[monitor|protect]";
+    public string Arguments => "";
 
-    public string Description => "menampilkan atau mengganti mode";
+    public string Description => "menampilkan mode yang sedang dipakai";
 
     public string Execute(IReadOnlyList<string> arguments) => arguments switch
     {
-        [] or ["monitor"] => $"Mode sekarang: {StatusText.Mode(config.Current.Mode)}.",
         ["protect"] => "Mode protect belum tersedia karena versi ini belum bisa memblokir.",
-        _ => $"Cara pakai: {Name} {Arguments}"
+        _ => $"Mode sekarang: {StatusText.Mode(config.Current.Mode)}."
     };
 }
