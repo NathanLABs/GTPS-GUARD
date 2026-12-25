@@ -152,7 +152,7 @@ internal sealed class ConfigSection(JsonElement element, string path, List<Confi
 
     private string DescribeUnknown(string key)
     {
-        var suggestion = KeySuggestion.Closest(key, _knownKeys);
+        var suggestion = Suggestion.Closest(key, _knownKeys);
         return suggestion is null
             ? $"tidak dikenal. Yang tersedia: {Quote(_knownKeys)}"
             : $"tidak dikenal. Maksud Anda \"{suggestion}\"?";
