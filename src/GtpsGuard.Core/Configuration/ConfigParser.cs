@@ -105,8 +105,8 @@ public static class ConfigParser
             RetentionDays = logging.Integer("retentionDays", defaults.RetentionDays, 1, 365)
         };
 
-        if (config.MaxTotalSizeMb < config.MaxFileSizeMb)
-            logging.Reject("maxTotalSizeMb", $"tidak boleh lebih kecil dari maxFileSizeMb ({config.MaxFileSizeMb})");
+        if (config.MaxTotalSizeMb < config.MaxFileSizeMb * 2)
+            logging.Reject("maxTotalSizeMb", $"minimal 2 kali maxFileSizeMb, jadi paling kecil {config.MaxFileSizeMb * 2}");
 
         return config;
     }

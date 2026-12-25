@@ -153,12 +153,12 @@ public class ConfigParserTests
     [Theory]
     [InlineData("monitor", "statusEverySeconds", 0, 3600)]
     [InlineData("monitor", "summaryMinutes", 1, 1440)]
-    [InlineData("logging", "maxFileSizeMb", 1, 500)]
-    [InlineData("logging", "maxTotalSizeMb", 20, 100_000)]
+    [InlineData("logging", "maxFileSizeMb", 1, 500, """, "maxTotalSizeMb": 1000""")]
+    [InlineData("logging", "maxTotalSizeMb", 20, 100_000, """, "maxFileSizeMb": 1""")]
     [InlineData("logging", "retentionDays", 1, 365)]
-    public void Numbers_are_accepted_only_inside_their_range(string section, string key, int min, int max)
+    public void Numbers_are_accepted_only_inside_their_range(string section, string key, int min, int max, string others = "")
     {
-        string Json(int value) => $$"""{ "{{section}}": { "{{key}}": {{value}} } }""";
+        string Json(int value) => $$"""{ "{{section}}": { "{{key}}": {{value}}{{others}} } }""";
 
         Assert.Empty(ConfigParser.Parse(Json(min), RdpPorts).Problems);
         Assert.Empty(ConfigParser.Parse(Json(max), RdpPorts).Problems);
@@ -205,11 +205,13 @@ public class ConfigParserTests
     }
 
     [Fact]
-    public void Total_log_size_must_hold_at_least_one_full_file()
+    public void Total_log_size_must_leave_room_for_older_files()
     {
-        var problem = ParseSingleProblem("""{ "logging": { "maxFileSizeMb": 200, "maxTotalSizeMb": 100 } }""");
+        var problem = ParseSingleProblem("""{ "logging": { "maxFileSizeMb": 50, "maxTotalSizeMb": 99 } }""");
 
         Assert.Equal("logging.maxTotalSizeMb", problem.Location);
+        Assert.Contains("100", problem.Message);
+        ParseValid("""{ "logging": { "maxFileSizeMb": 50, "maxTotalSizeMb": 100 } }""");
     }
 
     [Fact]

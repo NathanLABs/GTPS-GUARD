@@ -156,10 +156,66 @@ public sealed class RollingLogFileTests : IDisposable
     {
         CreateFile("gtps-guard-2026-01-01.log", 10);
         CreateFile("gtps-guard-2026-01-02.log", 10);
+        CreateFile("gtps-guard-2026-12-24.log", 10);
         using (new FileStream(_folder.PathOf("gtps-guard-2026-01-01.log"), FileMode.Open, FileAccess.Read, FileShare.None))
             Write(Open(), "baru");
 
-        Assert.Equal(["gtps-guard-2026-01-01.log", "gtps-guard-2026-12-25.log"], FileNames());
+        Assert.Equal(
+            ["gtps-guard-2026-01-01.log", "gtps-guard-2026-12-24.log", "gtps-guard-2026-12-25.log"], FileNames());
+    }
+
+    [Fact]
+    public void Clock_that_jumps_ahead_for_a_moment_does_not_wipe_the_history()
+    {
+        foreach (var day in new[] { 22, 23, 24 })
+            CreateFile($"gtps-guard-2026-12-{day}.log", 10);
+        var log = Open();
+        Write(log, "normal");
+
+        _time.SetUtcNow(new DateTimeOffset(2027, 6, 1, 3, 0, 0, TimeSpan.Zero));
+        Write(log, "jam salah");
+
+        Assert.Equal(5, FileNames().Count());
+        Assert.Contains("gtps-guard-2026-12-22.log", FileNames());
+    }
+
+    [Fact]
+    public void Lower_limits_after_a_reload_clean_up_at_once()
+    {
+        foreach (var day in new[] { 20, 21, 22, 23 })
+            CreateFile($"gtps-guard-2026-12-{day}.log", 900);
+        var log = Open();
+        Write(log, "sebelum");
+        Assert.Equal(5, FileNames().Count());
+
+        _options = _options with { MaxTotalBytes = 2_000 };
+        Write(log, "sesudah");
+
+        Assert.Equal(["gtps-guard-2026-12-23.log", "gtps-guard-2026-12-25.log"], FileNames());
+        Assert.Equal(["sebelum", "sesudah"], ReadLines("gtps-guard-2026-12-25.log"));
+    }
+
+    [Fact]
+    public void Lowest_number_of_a_day_is_deleted_first()
+    {
+        CreateFile("gtps-guard-2026-12-24.log", 900);
+        CreateFile("gtps-guard-2026-12-24_2.log", 900);
+        CreateFile("gtps-guard-2026-12-24_10.log", 900);
+        _options = _options with { MaxTotalBytes = 2_000 };
+
+        Write(Open(), "baru");
+
+        Assert.Equal(["gtps-guard-2026-12-24_10.log", "gtps-guard-2026-12-25.log"], FileNames());
+    }
+
+    [Fact]
+    public void Half_written_line_from_a_crash_does_not_swallow_the_next_one()
+    {
+        File.WriteAllText(_folder.PathOf("gtps-guard-2026-12-25.log"), "utuh\r\nterpot");
+
+        Write(Open(), "baru");
+
+        Assert.Equal(["utuh", "terpot", "baru"], ReadLines("gtps-guard-2026-12-25.log"));
     }
 
     [Fact]

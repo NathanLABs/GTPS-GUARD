@@ -62,7 +62,7 @@ Yang dihitung adalah semua paket UDP yang masuk ke server, termasuk yang menuju 
 | `directory` | `"logs"` | nama folder |
 | `level` | `"info"` | `"debug"`, `"info"`, `"warning"`, `"error"` |
 | `maxFileSizeMb` | `20` | 1 sampai 500 |
-| `maxTotalSizeMb` | `500` | 20 sampai 100000, tidak boleh di bawah `maxFileSizeMb` |
+| `maxTotalSizeMb` | `500` | 20 sampai 100000, minimal 2 kali `maxFileSizeMb` |
 | `retentionDays` | `14` | 1 sampai 365 |
 
 `directory` yang ditulis tanpa nama drive dihitung dari folder `config.json`.

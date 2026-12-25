@@ -9,7 +9,7 @@ public sealed partial class RollingLogFile(Func<LogFileOptions> readOptions, Tim
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
     private StreamWriter? _writer;
-    private string _folder = "";
+    private LogFileOptions? _options;
     private DateOnly _date;
     private int _number;
     private long _length;
@@ -20,7 +20,7 @@ public sealed partial class RollingLogFile(Func<LogFileOptions> readOptions, Tim
         var today = DateOnly.FromDateTime(time.GetLocalNow().DateTime);
         var size = Utf8.GetByteCount(line) + Environment.NewLine.Length;
 
-        if (_writer is null || _date != today || _folder != options.Folder)
+        if (_writer is null || _date != today || _options != options)
             Open(options, today, LatestNumber(options.Folder, today));
 
         if (_length > 0 && _length + size > options.MaxFileBytes)
@@ -34,16 +34,9 @@ public sealed partial class RollingLogFile(Func<LogFileOptions> readOptions, Tim
 
     public void Close()
     {
-        try
-        {
-            _writer?.Dispose();
-        }
-        catch (IOException)
-        {
-            // sudah ketahuan di WriteLine/Flush
-        }
-
+        var writer = _writer;
         _writer = null;
+        writer?.Dispose();
     }
 
     private void Open(LogFileOptions options, DateOnly date, int number)
@@ -53,28 +46,47 @@ public sealed partial class RollingLogFile(Func<LogFileOptions> readOptions, Tim
 
         Directory.CreateDirectory(options.Folder);
         var path = Path.Combine(options.Folder, NameOf(date, number));
-        var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read);
-
+        var stream = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
         _writer = new StreamWriter(stream, Utf8);
+
+        if (EndsMidLine(stream))
+            stream.Write(Utf8.GetBytes(Environment.NewLine));
+
         _length = stream.Length;
-        (_folder, _date, _number) = (options.Folder, date, number);
+        (_options, _date, _number) = (options, date, number);
 
         DeleteOldFiles(options);
     }
 
+    private static bool EndsMidLine(FileStream stream)
+    {
+        if (stream.Length == 0)
+            return false;
+
+        stream.Seek(-1, SeekOrigin.End);
+        return stream.ReadByte() != '\n';
+    }
+
     private void DeleteOldFiles(LogFileOptions options)
     {
-        var oldestDate = _date.AddDays(-options.RetentionDays);
+        var others = FindFiles(options.Folder)
+            .Where(f => f.Date != _date || f.Number != _number)
+            .OrderByDescending(f => f.Date)
+            .ThenByDescending(f => f.Number)
+            .ToList();
+        if (others.Count == 0)
+            return;
+
+        // jam server bisa loncat, jadi umurnya dihitung dari log terakhir
+        var newest = others[0].Date.AddDays(1);
+        var oldestDate = (newest < _date ? newest : _date).AddDays(-options.RetentionDays);
 
         // sisain tempat buat 1 file penuh
         var room = options.MaxTotalBytes - options.MaxFileBytes;
         var kept = 0L;
 
-        foreach (var file in FindFiles(options.Folder).OrderByDescending(f => f.Date).ThenByDescending(f => f.Number))
+        foreach (var file in others)
         {
-            if (file.Date == _date && file.Number == _number)
-                continue;
-
             kept += file.Length;
             if (file.Date < oldestDate || kept > room)
                 TryDelete(file.Path);
