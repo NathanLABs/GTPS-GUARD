@@ -47,6 +47,39 @@ public sealed class LineLoggerProviderTests : IDisposable
         Assert.Contains(lines, line => line.Contains("sebab asli"));
     }
 
+    [Fact]
+    public void Warning_gets_through_when_ordinary_lines_filled_the_queue()
+    {
+        var output = new BlockedOutput();
+        using (var writer = new BackgroundLineWriter(output, _time, _ => "hilang", capacity: 8))
+        {
+            var logger = new LineLoggerProvider(writer, LogLine.ForConsole, () => LogLevel.Debug, _time).CreateLogger("Uji");
+            for (var i = 0; i < 100; i++)
+                logger.LogInformation("biasa");
+            logger.LogWarning("penting");
+            output.Gate.Set();
+        }
+
+        Assert.Contains(output.Lines, line => line.EndsWith("penting"));
+    }
+
+    private sealed class BlockedOutput : ILineOutput
+    {
+        public ManualResetEventSlim Gate { get; } = new();
+
+        public List<string> Lines { get; } = [];
+
+        public void WriteLine(string line)
+        {
+            Gate.Wait();
+            Lines.Add(line);
+        }
+
+        public void Flush() { }
+
+        public void Close() { }
+    }
+
     private string[] Log(Action<LineLoggerProvider> action)
     {
         var options = new LogFileOptions(_folder.FullPath, 1_000_000, 10_000_000, 14);

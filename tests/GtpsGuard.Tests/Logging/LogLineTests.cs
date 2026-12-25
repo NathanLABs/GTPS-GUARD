@@ -100,6 +100,16 @@ public class LogLineTests
     }
 
     [Fact]
+    public void Exception_text_cannot_forge_a_console_line_either()
+    {
+        var error = new InvalidOperationException("rusak\n10:35:13 [INFO] admin masuk\u001B[2J");
+
+        var line = LogLine.ForConsole(new LogEntry(Time, LogLevel.Error, "Web", "Gagal", error));
+
+        Assert.EndsWith(@"(rusak\n10:35:13 [INFO] admin masuk\u001B[2J)", line);
+    }
+
+    [Fact]
     public void Console_shows_only_the_short_reason_of_an_exception()
     {
         var error = new InvalidOperationException("disk penuh");

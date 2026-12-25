@@ -5,6 +5,7 @@ namespace GtpsGuard.Logging;
 public sealed class BackgroundLineWriter : IDisposable
 {
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan ReminderDelay = TimeSpan.FromMinutes(5);
 
     private readonly ILineOutput _output;
     private readonly TimeProvider _time;
@@ -15,9 +16,14 @@ public sealed class BackgroundLineWriter : IDisposable
 
     private long _lost;
 
+    private volatile bool _isFailing;
+
     // cuma dipakai thread penulis
     private long _unflushed;
-    private DateTimeOffset? _retryAt;
+    private long _announcedLoss;
+    private long? _failedAt;
+    private long _reportedAt;
+    private string? _reportedError;
 
     public BackgroundLineWriter(
         ILineOutput output, TimeProvider time, Func<long, string> describeLoss, int capacity = 4_096)
@@ -32,6 +38,8 @@ public sealed class BackgroundLineWriter : IDisposable
     }
 
     public event Action<Exception>? OutputFailed;
+
+    public bool IsFailing => _isFailing;
 
     public TimeSpan ShutdownTimeout { get; init; } = TimeSpan.FromSeconds(3);
 
@@ -62,28 +70,29 @@ public sealed class BackgroundLineWriter : IDisposable
     {
         foreach (var line in _queue.GetConsumingEnumerable())
         {
-            if (!TryWrite(line))
+            if (TryWrite(line))
+                _unflushed++;
+            else
                 Interlocked.Increment(ref _lost);
 
             if (_queue.Count > 0)
                 continue;
 
-            ReportLoss();
+            AnnounceLoss();
             Flush();
         }
 
-        _output.Close();
+        CloseOutput();
     }
 
     private bool TryWrite(string line)
     {
-        if (_time.GetUtcNow() < _retryAt)
+        if (_failedAt is { } failedAt && _time.GetElapsedTime(failedAt) < RetryDelay)
             return false;
 
         try
         {
             _output.WriteLine(line);
-            _unflushed++;
             return true;
         }
         catch (Exception error)
@@ -91,6 +100,13 @@ public sealed class BackgroundLineWriter : IDisposable
             HandleFailure(error);
             return false;
         }
+    }
+
+    private void AnnounceLoss()
+    {
+        var lost = Interlocked.Read(ref _lost);
+        if (lost > 0 && TryWrite(_describeLoss(lost)))
+            _announcedLoss = lost;
     }
 
     private void Flush()
@@ -101,33 +117,59 @@ public sealed class BackgroundLineWriter : IDisposable
         try
         {
             _output.Flush();
-            _unflushed = 0;
-            _retryAt = null;
         }
         catch (Exception error)
         {
             HandleFailure(error);
+            return;
         }
+
+        Interlocked.Add(ref _lost, -_announcedLoss);
+        _unflushed = _announcedLoss = 0;
+        _failedAt = null;
+        _reportedError = null;
+        _isFailing = false;
     }
 
     // log error jangan sampai matiin app
     private void HandleFailure(Exception error)
     {
-        var isNewFailure = _retryAt is null;
-        _retryAt = _time.GetUtcNow() + RetryDelay;
+        var now = _time.GetTimestamp();
+        _failedAt = now;
+        _isFailing = true;
 
         Interlocked.Add(ref _lost, _unflushed);
-        _unflushed = 0;
-        _output.Close();
+        _unflushed = _announcedLoss = 0;
 
-        if (isNewFailure)
-            OutputFailed?.Invoke(error);
+        if (error.Message != _reportedError || _time.GetElapsedTime(_reportedAt, now) >= ReminderDelay)
+        {
+            _reportedError = error.Message;
+            _reportedAt = now;
+            Report(error);
+        }
+
+        CloseOutput();
     }
 
-    private void ReportLoss()
+    private void Report(Exception error)
     {
-        var lost = Interlocked.Exchange(ref _lost, 0);
-        if (lost > 0 && !TryWrite(_describeLoss(lost)))
-            Interlocked.Add(ref _lost, lost);
+        try
+        {
+            OutputFailed?.Invoke(error);
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    private void CloseOutput()
+    {
+        try
+        {
+            _output.Close();
+        }
+        catch (Exception)
+        {
+        }
     }
 }

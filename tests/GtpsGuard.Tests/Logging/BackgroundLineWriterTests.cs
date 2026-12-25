@@ -130,6 +130,123 @@ public class BackgroundLineWriterTests
     }
 
     [Fact]
+    public void Loss_count_survives_many_failed_retries()
+    {
+        var writer = Create();
+        _output.IsFlushBroken = true;
+        for (var attempt = 1; attempt <= 20; attempt++)
+        {
+            writer.Post($"{attempt}");
+            WaitUntil(() => _output.CloseCount == attempt);
+            _time.Advance(TimeSpan.FromSeconds(30));
+        }
+
+        _output.IsFlushBroken = false;
+        writer.Post("pulih");
+        writer.Dispose();
+
+        Assert.Equal(["pulih", "hilang 20"], _output.Saved);
+    }
+
+    [Fact]
+    public void Different_problem_is_reported_even_while_the_output_is_still_failing()
+    {
+        var failures = new ConcurrentQueue<string>();
+        var writer = Create();
+        writer.OutputFailed += error => failures.Enqueue(error.Message);
+
+        _output.UnexpectedError = new IOException("folder A");
+        writer.Post("a");
+        WaitUntil(() => _output.CloseCount == 1);
+        _output.UnexpectedError = new IOException("folder B");
+        _time.Advance(TimeSpan.FromSeconds(30));
+        writer.Post("b");
+        writer.Dispose();
+
+        Assert.Equal(["folder A", "folder B"], failures);
+    }
+
+    [Fact]
+    public void Ongoing_problem_is_repeated_every_few_minutes()
+    {
+        var failures = new ConcurrentQueue<Exception>();
+        var writer = Create();
+        writer.OutputFailed += failures.Enqueue;
+        _output.IsBroken = true;
+
+        for (var attempt = 1; attempt <= 21; attempt++)
+        {
+            writer.Post("a");
+            WaitUntil(() => _output.CloseCount == attempt);
+            _time.Advance(TimeSpan.FromSeconds(30));
+        }
+
+        writer.Dispose();
+
+        Assert.Equal(3, failures.Count);
+    }
+
+    [Fact]
+    public void New_outage_after_a_recovery_is_reported_again()
+    {
+        var failures = new ConcurrentQueue<Exception>();
+        var writer = Create();
+        writer.OutputFailed += failures.Enqueue;
+
+        _output.IsBroken = true;
+        writer.Post("a");
+        WaitUntil(() => _output.CloseCount == 1);
+        Assert.True(writer.IsFailing);
+
+        _output.IsBroken = false;
+        _time.Advance(TimeSpan.FromSeconds(30));
+        writer.Post("b");
+        WaitUntil(() => _output.Saved.Contains("b"));
+        WaitUntil(() => !writer.IsFailing);
+
+        _output.IsBroken = true;
+        writer.Post("c");
+        writer.Dispose();
+
+        Assert.Equal(2, failures.Count);
+    }
+
+    [Fact]
+    public void Clock_set_back_does_not_delay_the_next_attempt()
+    {
+        var time = new AdjustableClock();
+        var writer = new BackgroundLineWriter(_output, time, count => $"hilang {count}");
+        _output.IsBroken = true;
+        writer.Post("a");
+        WaitUntil(() => _output.CloseCount == 1);
+
+        _output.IsBroken = false;
+        time.WallClock -= TimeSpan.FromHours(7);
+        time.Elapsed += TimeSpan.FromSeconds(30);
+        writer.Post("b");
+        writer.Dispose();
+
+        Assert.Equal(["b", "hilang 1"], _output.Saved);
+    }
+
+    [Fact]
+    public void Error_inside_the_failure_handler_does_not_end_the_application()
+    {
+        var writer = Create();
+        writer.OutputFailed += _ => throw new InvalidOperationException();
+        _output.IsBroken = true;
+
+        writer.Post("a");
+        WaitUntil(() => _output.CloseCount == 1);
+        _output.IsBroken = false;
+        _time.Advance(TimeSpan.FromSeconds(30));
+        writer.Post("b");
+        writer.Dispose();
+
+        Assert.Contains("b", _output.Saved);
+    }
+
+    [Fact]
     public void Dispose_gives_up_when_the_output_is_stuck()
     {
         _output.Block();
@@ -161,6 +278,18 @@ public class BackgroundLineWriterTests
 
     private static void WaitUntil(Func<bool> condition) =>
         Assert.True(SpinWait.SpinUntil(condition, TimeSpan.FromSeconds(5)), "Kondisi tidak tercapai dalam 5 detik.");
+
+    private sealed class AdjustableClock : TimeProvider
+    {
+        public DateTimeOffset WallClock = new(2026, 12, 25, 10, 0, 0, TimeSpan.Zero);
+        public TimeSpan Elapsed;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override DateTimeOffset GetUtcNow() => WallClock;
+
+        public override long GetTimestamp() => Elapsed.Ticks;
+    }
 
     private sealed class FakeOutput : ILineOutput
     {
