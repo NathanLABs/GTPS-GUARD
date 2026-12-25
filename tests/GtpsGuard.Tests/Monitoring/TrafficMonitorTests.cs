@@ -65,6 +65,7 @@ public class TrafficMonitorTests
         Assert.Contains("rata-rata 200 dan puncak 300", first);
         Assert.Contains("rata-rata 2.0 dan puncak 3.0", first);
         Assert.Contains("rata-rata 40 dan puncak 40", second);
+        Assert.EndsWith("terbanyak 7", first);
     }
 
     [Fact]
@@ -81,6 +82,26 @@ public class TrafficMonitorTests
         RunSeconds(5, packetsPerSecond: 500);
 
         Assert.True(_monitor.Latest?.IsUnderAttack);
+    }
+
+    [Fact]
+    public void Two_ticks_right_after_each_other_do_not_inflate_the_peak()
+    {
+        _monitor.Tick();
+        RunSeconds(10, packetsPerSecond: 100);
+
+        _source.Packets += 300;
+        _time.Advance(TimeSpan.FromSeconds(3));
+        _monitor.Tick();
+        _source.Packets += 5;
+        _time.Advance(TimeSpan.FromMilliseconds(1));
+        _monitor.Tick();
+        _source.Packets += 95;
+        _time.Advance(TimeSpan.FromMilliseconds(999));
+        _monitor.Tick();
+        RunSeconds(46, packetsPerSecond: 100);
+
+        Assert.Contains("rata-rata 100 dan puncak 100", Assert.Single(_logger.MessagesAt(LogLevel.Information)));
     }
 
     [Fact]

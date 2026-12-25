@@ -8,6 +8,8 @@ public sealed record MonitorSnapshot(TrafficRates Rates, bool IsUnderAttack);
 public sealed class TrafficMonitor(
     ITrafficSource source, Func<GuardConfig> readConfig, TimeProvider time, ILogger<TrafficMonitor> logger)
 {
+    private static readonly TimeSpan ShortestInterval = TimeSpan.FromMilliseconds(500);
+
     private readonly TrafficMeter _meter = new();
     private readonly AttackDetector _detector = new();
 
@@ -35,6 +37,9 @@ public sealed class TrafficMonitor(
         var config = readConfig();
         var now = time.GetTimestamp();
         var elapsed = time.GetElapsedTime(_lastTimestamp, now);
+        if (elapsed < ShortestInterval)
+            return;
+
         _lastTimestamp = now;
 
         if (_meter.Measure(reading, elapsed) is not { } rates)

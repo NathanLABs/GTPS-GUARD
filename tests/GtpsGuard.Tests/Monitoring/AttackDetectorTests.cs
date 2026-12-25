@@ -38,16 +38,32 @@ public class AttackDetectorTests
         Assert.True(_detector.IsUnderAttack);
     }
 
-    [Fact]
-    public void Pulsing_attack_is_still_detected()
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(2, 1)]
+    [InlineData(4, 4)]
+    [InlineData(3, 6)]
+    public void Pulsing_attack_is_reported_once_and_stays_active(int on, int off)
     {
-        for (var pulse = 0; pulse < 6; pulse++)
+        var events = new List<AttackEvent>();
+        for (var pulse = 0; pulse < 60; pulse++)
         {
-            Observe(50_000, seconds: 2);
-            Observe(10, seconds: 1);
+            events.AddRange(Observe(50_000, on));
+            events.AddRange(Observe(10, off));
         }
 
+        Assert.IsType<AttackEvent.Started>(Assert.Single(events));
         Assert.True(_detector.IsUnderAttack);
+    }
+
+    [Fact]
+    public void Rare_short_peaks_are_not_an_attack()
+    {
+        for (var peak = 0; peak < 60; peak++)
+        {
+            Assert.Empty(Observe(50_000, seconds: 1));
+            Assert.Empty(Observe(10, seconds: 9));
+        }
     }
 
     [Fact]

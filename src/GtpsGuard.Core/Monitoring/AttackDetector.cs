@@ -33,7 +33,7 @@ public sealed class AttackDetector
         double packetsPerSecond, bool isOver, TimeSpan elapsed, UdpAttackConfig limits)
     {
         // turun pelan, biar serangan yang on-off tetap kena
-        _overLimit += isOver ? elapsed : -elapsed;
+        _overLimit += isOver ? elapsed : -elapsed / 4;
         if (_overLimit <= TimeSpan.Zero)
         {
             Reset();
