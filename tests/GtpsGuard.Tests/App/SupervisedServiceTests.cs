@@ -38,6 +38,32 @@ public class SupervisedServiceTests
     }
 
     [Fact]
+    public async Task Pause_is_short_again_after_a_long_healthy_run()
+    {
+        using var service = new Worker(_time, _logger, failures: int.MaxValue, workFor: run =>
+            run == 4 ? TimeSpan.FromMinutes(10) : TimeSpan.Zero);
+
+        await service.StartAsync(TestContext.Current.CancellationToken);
+        await AdvanceUntil(() => _logger.Entries.Count == 4, TimeSpan.FromSeconds(30));
+        await service.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Contains("20 detik", _logger.Entries[2].Message);
+        Assert.Contains("dalam 5 detik", _logger.Entries[3].Message);
+    }
+
+    [Fact]
+    public async Task Pause_never_exceeds_five_minutes()
+    {
+        using var service = new Worker(_time, _logger, failures: int.MaxValue);
+
+        await service.StartAsync(TestContext.Current.CancellationToken);
+        await AdvanceUntil(() => _logger.Entries.Count == 10, TimeSpan.FromSeconds(30));
+        await service.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Contains("dalam 5 menit", _logger.Entries[9].Message);
+    }
+
+    [Fact]
     public async Task Stopping_during_the_pause_ends_quietly()
     {
         using var service = new Worker(_time, _logger, failures: int.MaxValue);
@@ -49,27 +75,36 @@ public class SupervisedServiceTests
         Assert.True(service.ExecuteTask?.IsCompletedSuccessfully);
     }
 
-    private async Task AdvanceUntil(Func<bool> condition)
+    private async Task AdvanceUntil(Func<bool> condition, TimeSpan? step = null)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(5);
+        var deadline = DateTime.UtcNow.AddSeconds(30);
         while (!condition())
         {
-            Assert.True(DateTime.UtcNow < deadline, "Kondisi tidak tercapai dalam 5 detik.");
+            Assert.True(DateTime.UtcNow < deadline, "Kondisi tidak tercapai dalam 30 detik.");
             await Task.Delay(1, TestContext.Current.CancellationToken);
             if (!condition())
-                _time.Advance(TimeSpan.FromSeconds(1));
+                _time.Advance(step ?? TimeSpan.FromSeconds(1));
         }
     }
 
-    private sealed class Worker(TimeProvider time, ILogger logger, int failures) : SupervisedService(time, logger)
+    private sealed class Worker(TimeProvider time, ILogger logger, int failures, Func<int, TimeSpan>? workFor = null)
+        : SupervisedService(time, logger)
     {
+        private readonly TimeProvider _time = time;
         private int _runs;
 
         public int Runs => Volatile.Read(ref _runs);
 
-        protected override Task RunAsync(CancellationToken stopping) =>
-            Interlocked.Increment(ref _runs) <= failures
-                ? throw new InvalidOperationException("sengaja gagal")
-                : Task.Delay(Timeout.Infinite, stopping);
+        protected override async Task RunAsync(CancellationToken stopping)
+        {
+            var run = Interlocked.Increment(ref _runs);
+            if (run > failures)
+                await Task.Delay(Timeout.Infinite, stopping);
+
+            if (workFor?.Invoke(run) is { Ticks: > 0 } duration)
+                await Task.Delay(duration, _time, stopping);
+
+            throw new InvalidOperationException("sengaja gagal");
+        }
     }
 }

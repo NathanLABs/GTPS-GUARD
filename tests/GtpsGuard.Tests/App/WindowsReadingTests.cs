@@ -1,8 +1,10 @@
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using GtpsGuard.Monitoring;
 using GtpsGuard.Tests.Support;
 using GtpsGuard.Windows;
+using Microsoft.Win32;
 
 namespace GtpsGuard.Tests.App;
 
@@ -29,9 +31,77 @@ public class WindowsReadingTests
     }
 
     [Fact]
+    public async Task Open_tcp_connections_are_counted()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var before = _source.Read().TcpConnections;
+
+        var clients = new List<TcpClient>();
+        for (var i = 0; i < 50; i++)
+        {
+            var client = new TcpClient();
+            await client.ConnectAsync((IPEndPoint)listener.LocalEndpoint, TestContext.Current.CancellationToken);
+            clients.Add(client);
+        }
+
+        var during = _source.Read().TcpConnections;
+        clients.ForEach(client => client.Dispose());
+
+        Assert.InRange(during - before, 40, 200);
+    }
+
+    [Fact]
+    public void Adapter_figures_are_received_bytes()
+    {
+        var adapters = NetworkInterface.GetAllNetworkInterfaces().DistinctBy(a => a.Id).ToDictionary(a => a.Id);
+
+        foreach (var id in _source.Read().AdapterBytes.Keys)
+        {
+            var before = adapters[id].GetIPStatistics().BytesReceived;
+            var bytes = _source.Read().AdapterBytes[id];
+            Assert.InRange(bytes, before, adapters[id].GetIPStatistics().BytesReceived);
+        }
+    }
+
+    [Fact]
+    public void Port_opened_by_a_program_is_found()
+    {
+        using var server = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        var port = ((IPEndPoint)server.Client.LocalEndPoint!).Port;
+
+        Assert.Contains(port, OpenUdpPorts.Read());
+    }
+
+    [Fact]
     public void Remote_desktop_default_port_is_always_protected()
     {
         Assert.Contains(3389, RdpPorts.Read());
+    }
+
+    [Fact]
+    public void Remote_desktop_settings_are_looked_up_where_windows_keeps_them()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey($@"{RdpPorts.ListenersKey}\RDP-Tcp");
+
+        Assert.IsType<int>(key?.GetValue("PortNumber"));
+    }
+
+    [Fact]
+    public void Moved_remote_desktop_port_is_found_in_the_registry()
+    {
+        var path = $@"Software\GtpsGuard-tes-{Guid.NewGuid():N}";
+        try
+        {
+            using (var listener = Registry.CurrentUser.CreateSubKey($@"{path}\RDP-Tcp"))
+                listener.SetValue("PortNumber", 50123, RegistryValueKind.DWord);
+
+            Assert.Equal([3389, 50123], RdpPorts.Read(Registry.CurrentUser, path).Order());
+        }
+        finally
+        {
+            Registry.CurrentUser.DeleteSubKeyTree(path, throwOnMissingSubKey: false);
+        }
     }
 
     private async Task<uint> DatagramsCountedWhileSendingTo(IPEndPoint target)

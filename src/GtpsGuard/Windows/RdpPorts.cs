@@ -6,14 +6,16 @@ namespace GtpsGuard.Windows;
 internal static class RdpPorts
 {
     private const int DefaultPort = 3389;
-    private const string ListenersKey = @"SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations";
+    public const string ListenersKey = @"SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations";
 
-    public static IReadOnlySet<int> Read()
+    public static IReadOnlySet<int> Read() => Read(Registry.LocalMachine, ListenersKey);
+
+    public static IReadOnlySet<int> Read(RegistryKey root, string path)
     {
         var ports = new HashSet<int> { DefaultPort };
         try
         {
-            using var listeners = Registry.LocalMachine.OpenSubKey(ListenersKey);
+            using var listeners = root.OpenSubKey(path);
             foreach (var name in listeners?.GetSubKeyNames() ?? [])
             {
                 using var listener = listeners!.OpenSubKey(name);

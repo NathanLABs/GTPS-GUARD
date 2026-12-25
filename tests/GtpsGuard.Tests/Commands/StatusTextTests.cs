@@ -38,6 +38,8 @@ public class StatusTextTests
     {
         var text = StatusText.Full(Status);
 
+        Assert.Contains("ADA SERANGAN", text);
+        Assert.Contains("45 (seluruh server)", text);
         Assert.Contains("35.250 paket", text);
         Assert.Contains("12,3 Mbps", text);
         Assert.Contains("2 jam 13 menit", text);
