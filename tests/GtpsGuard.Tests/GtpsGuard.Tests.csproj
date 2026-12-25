@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\GtpsGuard.Core\GtpsGuard.Core.csproj" />
+    <ProjectReference Include="..\..\src\GtpsGuard\GtpsGuard.csproj" />
   </ItemGroup>
 
 </Project>

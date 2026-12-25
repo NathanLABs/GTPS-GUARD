@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/GtpsGuard.Core/GtpsGuard.Core.csproj" />
+    <Project Path="src/GtpsGuard/GtpsGuard.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/GtpsGuard.Tests/GtpsGuard.Tests.csproj" />
