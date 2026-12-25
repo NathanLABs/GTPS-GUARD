@@ -2,7 +2,6 @@ using Microsoft.Extensions.Logging;
 
 namespace GtpsGuard.Commands;
 
-/// <summary>Menerima satu baris perintah dan mengembalikan jawabannya sebagai teks.</summary>
 public sealed class CommandDispatcher(IEnumerable<IGuardCommand> commands, ILogger<CommandDispatcher> logger)
 {
     private const string HelpName = "help";

@@ -1,6 +1,5 @@
 namespace GtpsGuard.Monitoring;
 
-/// <summary>Rata-rata dan puncak trafik selama satu jangka waktu.</summary>
 internal sealed class TrafficSummary
 {
     private double _packets;

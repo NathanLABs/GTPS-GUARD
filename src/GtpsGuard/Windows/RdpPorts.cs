@@ -8,10 +8,6 @@ internal static class RdpPorts
     private const int DefaultPort = 3389;
     private const string ListenersKey = @"SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations";
 
-    /// <summary>
-    /// Port yang dipakai Remote Desktop. 3389 selalu ikut, karena port yang diganti di registry
-    /// baru berlaku setelah Windows dinyalakan ulang.
-    /// </summary>
     public static IReadOnlySet<int> Read()
     {
         var ports = new HashSet<int> { DefaultPort };
@@ -27,7 +23,7 @@ internal static class RdpPorts
         }
         catch (Exception error) when (error is SecurityException or UnauthorizedAccessException or IOException)
         {
-            // Registry tidak bisa dibaca. Port bawaan tetap dilindungi.
+            // minimal 3389 tetap aman
         }
 
         return ports;

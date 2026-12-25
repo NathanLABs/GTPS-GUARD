@@ -3,10 +3,6 @@ using Microsoft.Extensions.Logging;
 
 namespace GtpsGuard.Hosting;
 
-/// <summary>
-/// Layanan latar yang memulai ulang dirinya bila error. Tanpa ini, satu error kecil akan menghentikan
-/// seluruh aplikasi, dan Windows menganggapnya berhenti normal sehingga tidak dinyalakan lagi.
-/// </summary>
 internal abstract class SupervisedService(TimeProvider time, ILogger logger) : BackgroundService
 {
     private static readonly TimeSpan ShortestPause = TimeSpan.FromSeconds(5);
@@ -31,7 +27,6 @@ internal abstract class SupervisedService(TimeProvider time, ILogger logger) : B
             }
             catch (Exception error)
             {
-                // Sempat berjalan lama berarti ini masalah baru, bukan kelanjutan yang tadi.
                 if (time.GetElapsedTime(startedAt) > LongestPause)
                     pause = ShortestPause;
 

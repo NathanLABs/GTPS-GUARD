@@ -6,7 +6,6 @@ using Microsoft.Extensions.Logging;
 
 namespace GtpsGuard.Terminal;
 
-/// <summary>Menampilkan trafik di judul jendela setiap detik, dan sebagai baris biasa setiap beberapa detik.</summary>
 internal sealed class StatusDisplayService(
     Func<GuardConfig> readConfig, Func<MonitorSnapshot?> readSnapshot, Action<string> setTitle, Action<string> writeLine,
     TimeProvider time, ILogger<StatusDisplayService> logger) : SupervisedService(time, logger)

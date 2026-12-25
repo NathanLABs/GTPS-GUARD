@@ -4,7 +4,6 @@ using Microsoft.Extensions.Logging;
 
 namespace GtpsGuard.Terminal;
 
-/// <summary>Membaca perintah yang diketik. Memakai thread sendiri karena ReadLine tidak bisa dibatalkan.</summary>
 internal sealed class ConsoleInputService(
     CommandDispatcher dispatcher, Action<string> writeLine, ILogger<ConsoleInputService> logger) : IHostedService
 {
@@ -20,7 +19,6 @@ internal sealed class ConsoleInputService(
     {
         try
         {
-            // Null berarti tidak ada keyboard atau isi input sudah habis. Aplikasi tetap berjalan tanpa perintah.
             while (Console.In.ReadLine() is { } line)
             {
                 var answer = dispatcher.Execute(line);

@@ -2,7 +2,6 @@ namespace GtpsGuard;
 
 internal static class Suggestion
 {
-    /// <summary>Mencari nama yang paling mirip, atau null bila tidak ada yang cukup mirip.</summary>
     public static string? Closest(string unknown, IReadOnlyCollection<string> known)
     {
         var partial = known.FirstOrDefault(k =>
@@ -15,12 +14,10 @@ internal static class Suggestion
             .OrderBy(k => k.Distance)
             .FirstOrDefault();
 
-        // Dua huruf yang tertukar dihitung sebagai jarak 2.
         var tolerance = unknown.Length < 4 ? 1 : Math.Max(2, unknown.Length / 4);
         return closest.Key is not null && closest.Distance <= tolerance ? closest.Key : null;
     }
 
-    // Jarak Levenshtein: jumlah huruf yang harus ditambah, dihapus, atau diganti.
     private static int EditDistance(string a, string b)
     {
         var previous = Enumerable.Range(0, b.Length + 1).ToArray();

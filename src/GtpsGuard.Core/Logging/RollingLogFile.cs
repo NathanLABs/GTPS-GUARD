@@ -4,9 +4,6 @@ using System.Text.RegularExpressions;
 
 namespace GtpsGuard.Logging;
 
-/// <summary>
-/// Satu file log per hari, dipecah bila terlalu besar. File lama dihapus menurut umur dan ukuran total.
-/// </summary>
 public sealed partial class RollingLogFile(Func<LogFileOptions> readOptions, TimeProvider time) : ILineOutput
 {
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
@@ -43,7 +40,7 @@ public sealed partial class RollingLogFile(Func<LogFileOptions> readOptions, Tim
         }
         catch (IOException)
         {
-            // Disk bermasalah. Kegagalan ini sudah diketahui pemanggil lewat WriteLine atau Flush.
+            // sudah ketahuan di WriteLine/Flush
         }
 
         _writer = null;
@@ -69,7 +66,7 @@ public sealed partial class RollingLogFile(Func<LogFileOptions> readOptions, Tim
     {
         var oldestDate = _date.AddDays(-options.RetentionDays);
 
-        // Selalu sisakan ruang untuk satu file penuh, supaya totalnya tidak pernah melewati batas.
+        // sisain tempat buat 1 file penuh
         var room = options.MaxTotalBytes - options.MaxFileBytes;
         var kept = 0L;
 
@@ -92,7 +89,7 @@ public sealed partial class RollingLogFile(Func<LogFileOptions> readOptions, Tim
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            // Sedang dibuka program lain. Dicoba lagi saat file log berikutnya dibuat.
+            // lagi dibuka program lain, coba lagi nanti
         }
     }
 
@@ -127,7 +124,6 @@ public sealed partial class RollingLogFile(Func<LogFileOptions> readOptions, Tim
         return string.Create(CultureInfo.InvariantCulture, $"gtps-guard-{date:yyyy-MM-dd}{suffix}.log");
     }
 
-    // Hanya nama yang persis buatan kita yang boleh dihapus.
     [GeneratedRegex(@"\Agtps-guard-(?<date>[0-9]{4}-[0-9]{2}-[0-9]{2})(_(?<number>[2-9]|[1-9][0-9]{1,5}))?\.log\z")]
     private static partial Regex LogFileName();
 

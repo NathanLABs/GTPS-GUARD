@@ -1,53 +1,32 @@
-// Pengaturan GTPS-GUARD. Penjelasan lengkap ada di docs/konfigurasi.md.
-//
-// Setelah mengubah file ini, simpan lalu ketik "reload" di console GTPS-GUARD.
-// Kalau ada yang salah, pengaturan lama tetap dipakai dan letak kesalahannya ditampilkan.
+// Pengaturan GTPS-GUARD, penjelasan lengkapnya di docs/konfigurasi.md
+// Habis diubah: simpan, lalu ketik reload
 {
-  // "monitor" = hanya mencatat, tidak ada pemain yang diblokir.
-  // "protect" (memblokir) belum tersedia di versi ini.
+  // monitor = cuma mencatat. protect (memblokir) belum ada di versi ini
   "mode": "monitor",
 
   "game": {
-    // Port UDP server game. Boleh lebih dari satu, contoh: [17091, 17092]
+    // boleh lebih dari satu: [17091, 17092]
     "udpPorts": [17091]
   },
 
   "monitor": {
-    // Jeda antar baris status di console, dalam detik. 0 = matikan.
-    "statusEverySeconds": 10,
-
-    // Jeda antar ringkasan trafik di file log, dalam menit.
+    "statusEverySeconds": 10, // 0 = mati
     "summaryMinutes": 5
   },
 
   "attackDetection": {
     "udp": {
-      // Dianggap serangan kalau paket UDP masuk per detik (seluruh server) melebihi angka ini.
-      // Lihat dulu angka normal server Anda saat ramai, lalu isi sekitar 3 kali lipatnya.
-      "packetsPerSecond": 20000,
-
-      // Harus terlampaui selama sekian detik sebelum dianggap serangan.
+      "packetsPerSecond": 20000, // isi sekitar 3x angka paling ramai di server kamu
       "startAfterSeconds": 5,
-
-      // Harus tenang selama sekian detik sebelum serangan dianggap selesai.
       "stopAfterSeconds": 60
     }
   },
 
   "logging": {
-    // Folder log. Tulis "C:/logs" atau "C:\\logs", jangan memakai satu garis miring terbalik.
-    "directory": "logs",
-
-    // Pilihan: "debug", "info", "warning", "error"
-    "level": "info",
-
-    // File baru dibuat setiap hari, atau lebih cepat kalau ukurannya sudah mencapai batas ini.
+    "directory": "logs", // tulis C:/logs, jangan pakai satu backslash
+    "level": "info", // debug, info, warning, error
     "maxFileSizeMb": 20,
-
-    // File log paling lama dihapus kalau total semuanya melebihi batas ini.
     "maxTotalSizeMb": 500,
-
-    // File log yang lebih tua dari sekian hari dihapus.
     "retentionDays": 14
   }
 }

@@ -2,10 +2,9 @@ using GtpsGuard.Logging;
 
 namespace GtpsGuard.Terminal;
 
-/// <summary>Menulis ke console. Peringatan dan error diberi warna supaya mudah terlihat.</summary>
 internal sealed class ConsoleOutput : ILineOutput
 {
-    // Panjang "HH:mm:ss ". Penanda level selalu tepat di belakangnya, jadi tidak bisa ditiru isi pesan.
+    // panjang "HH:mm:ss "
     private const int LevelPosition = 9;
 
     public void WriteLine(string line)

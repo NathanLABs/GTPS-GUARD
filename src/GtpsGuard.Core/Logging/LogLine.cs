@@ -4,10 +4,6 @@ using Microsoft.Extensions.Logging;
 
 namespace GtpsGuard.Logging;
 
-/// <summary>
-/// Mengubah catatan menjadi satu baris teks. Isi pesan bisa berasal dari pengunjung, jadi karakter
-/// yang bisa memalsukan baris log atau mengacaukan tampilan console ditulis sebagai kode biasa.
-/// </summary>
 public static class LogLine
 {
     private const int MaxMessageLength = 2_000;

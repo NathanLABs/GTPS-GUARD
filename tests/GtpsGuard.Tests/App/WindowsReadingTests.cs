@@ -6,7 +6,6 @@ using GtpsGuard.Windows;
 
 namespace GtpsGuard.Tests.App;
 
-/// <summary>Membaca angka asli dari Windows, tanpa tiruan.</summary>
 public class WindowsReadingTests
 {
     private readonly WindowsTrafficSource _source = new(TimeProvider.System, new ListLogger<WindowsTrafficSource>());

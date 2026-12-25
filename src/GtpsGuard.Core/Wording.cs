@@ -2,10 +2,8 @@ using System.Globalization;
 
 namespace GtpsGuard;
 
-/// <summary>Angka dan lama waktu untuk ditampilkan ke pemilik server.</summary>
 public static class Wording
 {
-    // Dibuat sendiri supaya tampilannya sama di semua Windows, apa pun pengaturan bahasanya.
     private static readonly NumberFormatInfo Indonesian = new()
     {
         NumberGroupSeparator = ".",
@@ -16,7 +14,6 @@ public static class Wording
 
     public static string OneDecimal(double value) => value.ToString("N1", Indonesian);
 
-    /// <summary>Paling banyak dua satuan, contoh "3 menit 20 detik".</summary>
     public static string Duration(TimeSpan duration)
     {
         (int Count, string Unit)[] parts =

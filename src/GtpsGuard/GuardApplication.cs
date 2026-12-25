@@ -11,10 +11,9 @@ using Microsoft.Extensions.Logging;
 
 namespace GtpsGuard;
 
-/// <summary>Merangkai semua bagian dan menjaganya sejak mulai sampai log terakhir tersimpan.</summary>
 internal sealed class GuardApplication(ConfigStore config, ConsoleSession console)
 {
-    // Saat jendela ditutup, Windows memberi waktu sekitar 5 detik sebelum mematikan proses.
+    // windows cuma ngasih ~5 detik pas jendela ditutup
     private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(4);
     private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(2);
 
@@ -102,7 +101,6 @@ internal sealed class GuardApplication(ConfigStore config, ConsoleSession consol
 
     private IHost BuildHost(BackgroundLineWriter file, BackgroundLineWriter screen)
     {
-        // Builder kosong: tidak ikut membaca appsettings.json atau environment variable milik aplikasi lain.
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
 
         builder.Logging

@@ -28,7 +28,6 @@ public sealed record GameConfig
 
 public sealed record MonitorConfig
 {
-    /// <summary>Jeda antar baris status di console. 0 berarti dimatikan.</summary>
     public int StatusEverySeconds { get; init; } = 10;
 
     public int SummaryMinutes { get; init; } = 5;

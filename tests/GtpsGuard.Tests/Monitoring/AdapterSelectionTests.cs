@@ -9,7 +9,6 @@ public class AdapterSelectionTests
     [Fact]
     public void Filter_copies_of_the_same_adapter_are_not_counted()
     {
-        // Susunan nyata dari Windows 11: satu Wi-Fi muncul bersama salinan filternya.
         var chosen = AdapterSelection.Choose(
         [
             Wifi,
@@ -39,7 +38,6 @@ public class AdapterSelectionTests
     [Fact]
     public void Without_any_gateway_all_real_adapters_are_counted()
     {
-        // Sebagian penyedia VPS memakai rute langsung tanpa alamat gateway.
         var chosen = AdapterSelection.Choose(
         [
             Wifi with { Id = "eth0", HasGateway = false },

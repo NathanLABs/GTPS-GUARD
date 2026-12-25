@@ -28,8 +28,6 @@ public static class ConfigParser
         ["error"] = LogLevel.Error
     };
 
-    /// <param name="json">Isi config.json. Komentar dan koma di akhir daftar diperbolehkan.</param>
-    /// <param name="rdpPorts">Port Remote Desktop yang tidak boleh dipakai sebagai port yang disaring.</param>
     public static ConfigResult Parse(string json, IReadOnlySet<int> rdpPorts)
     {
         JsonDocument document;
@@ -126,7 +124,6 @@ public static class ConfigParser
         return new ConfigProblem($"baris {lineIndex + 1}, kolom {column + 1}", message);
     }
 
-    // JsonException menghitung posisi dalam byte, sedangkan editor menghitung per huruf.
     private static int CharacterIndex(string line, int bytePosition)
     {
         var bytes = Encoding.UTF8.GetBytes(line);

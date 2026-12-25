@@ -1,9 +1,7 @@
 namespace GtpsGuard.Windows;
 
-/// <summary>Mencegah dua GTPS-GUARD berjalan sekaligus dan berebut file log, port, atau aturan firewall.</summary>
 internal static class SingleInstance
 {
-    /// <returns>Null bila sudah ada yang berjalan. Selain itu, tahan selama aplikasi hidup.</returns>
     public static IDisposable? TryAcquire(string name)
     {
         try
@@ -17,7 +15,7 @@ internal static class SingleInstance
         }
         catch (UnauthorizedAccessException)
         {
-            // Sudah dibuat akun lain, misalnya oleh Windows Service.
+            // punya akun lain, berarti sudah jalan
             return null;
         }
     }

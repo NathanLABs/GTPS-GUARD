@@ -38,7 +38,7 @@ public sealed class RollingLogFileTests : IDisposable
     [Fact]
     public void File_is_named_after_the_local_date()
     {
-        _time.SetUtcNow(new DateTimeOffset(2026, 12, 25, 18, 0, 0, TimeSpan.Zero)); // 01.00 WIB tanggal 26
+        _time.SetUtcNow(new DateTimeOffset(2026, 12, 25, 18, 0, 0, TimeSpan.Zero));
 
         Write(Open(), "satu", "dua");
 
@@ -61,7 +61,7 @@ public sealed class RollingLogFileTests : IDisposable
     [Fact]
     public void Full_file_is_followed_by_a_numbered_one_without_losing_lines()
     {
-        var lines = Enumerable.Range(1, 25).Select(i => $"{i:D3} " + new string('x', 96)).ToArray(); // 102 byte per baris
+        var lines = Enumerable.Range(1, 25).Select(i => $"{i:D3} " + new string('x', 96)).ToArray();
 
         Write(Open(), lines);
 
@@ -195,7 +195,6 @@ public sealed class RollingLogFileTests : IDisposable
     private IEnumerable<string> FileNames() =>
         Directory.GetFiles(_folder.FullPath).Select(path => Path.GetFileName(path)).Order(StringComparer.Ordinal);
 
-    // Log masih terbuka saat dibaca, sama seperti ketika pemilik server membukanya di Notepad.
     private string[] ReadLines(string name)
     {
         using var stream = new FileStream(_folder.PathOf(name), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);

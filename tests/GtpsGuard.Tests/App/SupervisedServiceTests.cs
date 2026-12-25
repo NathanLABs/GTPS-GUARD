@@ -33,7 +33,7 @@ public class SupervisedServiceTests
         await AdvanceUntil(() => service.Runs == 6);
         await service.StopAsync(TestContext.Current.CancellationToken);
 
-        // 5 + 10 + 20 + 40 + 80 detik
+        // 5 + 10 + 20 + 40 + 80
         Assert.InRange((_time.GetUtcNow() - start).TotalSeconds, 155, 400);
     }
 

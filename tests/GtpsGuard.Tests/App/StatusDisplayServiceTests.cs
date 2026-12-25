@@ -37,7 +37,6 @@ public class StatusDisplayServiceTests
         Assert.Equal(expectedLines, _lines.Count);
     }
 
-    // Timer baru terdaftar sesaat setelah layanan mulai, jadi waktu dimajukan sedikit demi sedikit.
     private Task AdvanceUntil(Func<bool> condition) => WaitUntil(condition, () => _time.Advance(TimeSpan.FromMilliseconds(250)));
 
     private static async Task WaitUntil(Func<bool> condition, Action? step = null)

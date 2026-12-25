@@ -8,9 +8,6 @@ internal enum StartupAction
     Reject
 }
 
-/// <param name="Action">Yang harus dilakukan aplikasi.</param>
-/// <param name="ConfigPath">Lokasi lengkap config.json, hanya terisi untuk <see cref="StartupAction.Run"/>.</param>
-/// <param name="Message">Alasan penolakan, hanya terisi untuk <see cref="StartupAction.Reject"/>.</param>
 internal sealed record StartupOptions(StartupAction Action, string ConfigPath, string Message = "")
 {
     public const string Usage = """

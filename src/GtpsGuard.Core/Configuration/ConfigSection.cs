@@ -2,10 +2,6 @@ using System.Text.Json;
 
 namespace GtpsGuard.Configuration;
 
-/// <summary>
-/// Membaca satu objek di config.json. Nilai yang salah dicatat lalu diganti nilai bawaan,
-/// sehingga semua kesalahan bisa ditampilkan sekaligus.
-/// </summary>
 internal sealed class ConfigSection(JsonElement element, string path, List<ConfigProblem> problems)
 {
     private static readonly char[] InvalidDirectoryChars = [.. Path.GetInvalidPathChars(), '*', '?', '<', '>', '"'];
@@ -69,7 +65,7 @@ internal sealed class ConfigSection(JsonElement element, string path, List<Confi
         if (value.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(value.GetString()))
             return Reject(key, "harus berisi nama folder di dalam tanda kutip", fallback);
 
-        // "C:\temp" lolos sebagai JSON, tetapi \t di dalamnya berubah menjadi karakter Tab.
+        // "C:\temp" valid di JSON, tapi \t-nya jadi Tab
         var directory = value.GetString()!;
         return directory.IndexOfAny(InvalidDirectoryChars) < 0
             ? directory
@@ -80,7 +76,6 @@ internal sealed class ConfigSection(JsonElement element, string path, List<Confi
     {
         var ports = TryGet(key, out var value) ? ReadPorts(key, value, fallback, maxCount) : fallback;
 
-        // Nilai bawaan ikut diperiksa, karena port RDP bisa saja diganti menjadi port game.
         foreach (var port in ports.Where(rdpPorts.Contains))
             Reject(key, $"port {port} dipakai Remote Desktop (RDP) dan tidak boleh disaring");
 

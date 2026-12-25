@@ -76,7 +76,7 @@ public class BackgroundLineWriterTests
         writer.Post("a");
         WaitUntil(() => failures.Count == 1);
         _time.Advance(TimeSpan.FromSeconds(30));
-        writer.Post("b"); // dicoba lagi, masih rusak
+        writer.Post("b");
         WaitUntil(() => _output.CloseCount == 2);
         _output.IsBroken = false;
         _time.Advance(TimeSpan.FromSeconds(30));
@@ -142,7 +142,7 @@ public class BackgroundLineWriterTests
 
         writer.Dispose();
 
-        Assert.Equal(0, _output.CloseCount); // masih dipakai thread penulis, jadi tidak boleh ditutup dari luar
+        Assert.Equal(0, _output.CloseCount);
         _output.Unblock();
     }
 

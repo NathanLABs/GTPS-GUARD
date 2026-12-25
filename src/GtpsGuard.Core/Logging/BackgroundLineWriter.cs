@@ -2,10 +2,6 @@ using System.Collections.Concurrent;
 
 namespace GtpsGuard.Logging;
 
-/// <summary>
-/// Menulis baris dari satu thread khusus. Pemanggil tidak pernah menunggu disk atau console:
-/// kalau antrean penuh, barisnya dibuang dan jumlah yang hilang dilaporkan kemudian.
-/// </summary>
 public sealed class BackgroundLineWriter : IDisposable
 {
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(10);
@@ -19,7 +15,7 @@ public sealed class BackgroundLineWriter : IDisposable
 
     private long _lost;
 
-    // Dua nilai ini hanya disentuh thread penulis.
+    // cuma dipakai thread penulis
     private long _unflushed;
     private DateTimeOffset? _retryAt;
 
@@ -35,13 +31,10 @@ public sealed class BackgroundLineWriter : IDisposable
         _thread.Start();
     }
 
-    /// <summary>Dipanggil sekali setiap kali tujuan mulai gagal ditulis, dari thread penulis.</summary>
     public event Action<Exception>? OutputFailed;
 
     public TimeSpan ShutdownTimeout { get; init; } = TimeSpan.FromSeconds(3);
 
-    /// <param name="line">Baris yang akan ditulis.</param>
-    /// <param name="important">Boleh memakai seperempat antrean yang dicadangkan untuk peringatan.</param>
     public void Post(string line, bool important = false)
     {
         try
@@ -55,11 +48,10 @@ public sealed class BackgroundLineWriter : IDisposable
         }
         catch (InvalidOperationException)
         {
-            // Aplikasi sedang berhenti dan antrean baru saja ditutup.
+            // keburu ditutup
         }
     }
 
-    /// <summary>Menulis sisa antrean lalu menutup tujuan. Menyerah bila tujuannya macet.</summary>
     public void Dispose()
     {
         _queue.CompleteAdding();
@@ -118,7 +110,7 @@ public sealed class BackgroundLineWriter : IDisposable
         }
     }
 
-    // Semua jenis error ditangkap: masalah log tidak boleh ikut mematikan perlindungan.
+    // log error jangan sampai matiin app
     private void HandleFailure(Exception error)
     {
         var isNewFailure = _retryAt is null;

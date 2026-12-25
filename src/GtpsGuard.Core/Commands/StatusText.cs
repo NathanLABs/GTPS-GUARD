@@ -3,13 +3,6 @@ using GtpsGuard.Monitoring;
 
 namespace GtpsGuard.Commands;
 
-/// <summary>Keadaan aplikasi pada satu saat.</summary>
-/// <param name="Config">Config yang sedang berlaku.</param>
-/// <param name="Snapshot">Hasil pemantauan terakhir, atau null bila belum ada.</param>
-/// <param name="OpenUdpPorts">Port UDP yang sedang dibuka program mana pun di server ini.</param>
-/// <param name="Uptime">Lama GTPS-GUARD berjalan.</param>
-/// <param name="ConfigPath">Lokasi config.json.</param>
-/// <param name="LogFolder">Lokasi folder log.</param>
 public sealed record GuardStatus(
     GuardConfig Config, MonitorSnapshot? Snapshot, IReadOnlySet<int> OpenUdpPorts, TimeSpan Uptime,
     string ConfigPath, string LogFolder);
@@ -22,7 +15,6 @@ public static class StatusText
         _ => "monitor (hanya mencatat, tidak ada yang diblokir)"
     };
 
-    /// <summary>Untuk judul jendela dan baris status berkala.</summary>
     public static string OneLine(GuardConfig config, MonitorSnapshot? snapshot)
     {
         var mode = config.Mode.ToString().ToUpperInvariant();

@@ -28,7 +28,7 @@ public class LogLineTests
     public void Time_format_does_not_follow_the_windows_language()
     {
         var before = CultureInfo.CurrentCulture;
-        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("id-ID"); // memakai titik di jam
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("id-ID");
         try
         {
             var entry = new LogEntry(Time, LogLevel.Information, "Monitor", "x");
@@ -53,14 +53,14 @@ public class LogLineTests
     }
 
     [Theory]
-    [InlineData('\u001B', @"\u001B")] // awal perintah warna/kursor terminal
-    [InlineData('\u009B', @"\u009B")] // sama, versi 8-bit
+    [InlineData('\u001B', @"\u001B")]
+    [InlineData('\u009B', @"\u009B")]
     [InlineData('\0', @"\u0000")]
     [InlineData('\t', @"\t")]
     [InlineData('\u007F', @"\u007F")]
-    [InlineData('\u0085', @"\u0085")] // baris baru gaya lain
+    [InlineData('\u0085', @"\u0085")]
     [InlineData('\u2028', @"\u2028")]
-    [InlineData('\u202E', @"\u202E")] // membalik arah tulisan
+    [InlineData('\u202E', @"\u202E")]
     public void Characters_that_could_disturb_a_viewer_are_made_visible(char character, string expected)
     {
         var line = LogLine.ForConsole(new LogEntry(Time, LogLevel.Information, "Web", $"a{character}b"));

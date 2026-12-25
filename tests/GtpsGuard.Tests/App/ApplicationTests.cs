@@ -4,10 +4,6 @@ using GtpsGuard.Tests.Support;
 
 namespace GtpsGuard.Tests.App;
 
-/// <summary>
-/// Menjalankan .exe yang sebenarnya. Semua tes ada di satu kelas supaya bergantian,
-/// karena aplikasi memang menolak berjalan dua kali sekaligus.
-/// </summary>
 public sealed class ApplicationTests : IDisposable
 {
     private readonly TempFolder _folder = new();
@@ -26,7 +22,7 @@ public sealed class ApplicationTests : IDisposable
         Assert.Contains("Server game", run.Output);
         Assert.Contains("belum tersedia", run.Output);
         Assert.True(File.Exists(_configPath));
-        Assert.Contains("berhenti", ReadLog().Last()); // baris terakhir pun sempat tersimpan
+        Assert.Contains("berhenti", ReadLog().Last());
     }
 
     [Fact]
@@ -104,7 +100,7 @@ public sealed class ApplicationTests : IDisposable
     {
         using var app = Start();
         app.CloseInput();
-        await app.WaitForOutput("UDP"); // baris status berkala tetap muncul
+        await app.WaitForOutput("UDP");
 
         Assert.False(app.HasExited);
     }
@@ -186,13 +182,12 @@ public sealed class ApplicationTests : IDisposable
             }
             catch (IOException)
             {
-                // Aplikasi sudah selesai sebelum sempat membaca perintah ini.
+                // app-nya keburu selesai
             }
         }
 
         public void CloseInput() => _process.StandardInput.Close();
 
-        /// <summary>Menunggu teks yang muncul setelah teks yang ditunggu sebelumnya.</summary>
         public async Task WaitForOutput(string text)
         {
             var deadline = DateTime.UtcNow + Patience;

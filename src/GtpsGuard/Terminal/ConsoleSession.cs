@@ -3,7 +3,6 @@ using System.Text;
 
 namespace GtpsGuard.Terminal;
 
-/// <summary>Menyiapkan jendela console, lalu mengembalikannya seperti semula saat aplikasi selesai.</summary>
 internal sealed partial class ConsoleSession : IDisposable
 {
     private const int StandardInput = -10;
@@ -23,7 +22,7 @@ internal sealed partial class ConsoleSession : IDisposable
 
         _originalTitle = Console.Title;
 
-        // Dengan QuickEdit, satu klik di jendela menahan semua tulisan ke layar sampai Enter ditekan.
+        // QuickEdit bikin app macet kalau jendelanya keklik
         var input = GetStdHandle(StandardInput);
         if (GetConsoleMode(input, out var mode) && SetConsoleMode(input, (mode & ~QuickEditMode) | ExtendedFlags))
             _originalInputMode = mode;
@@ -35,10 +34,6 @@ internal sealed partial class ConsoleSession : IDisposable
             Console.Title = title;
     }
 
-    /// <summary>
-    /// Bila .exe dibuka dengan klik dua kali, jendelanya langsung hilang saat aplikasi selesai.
-    /// Tahan dulu supaya pesan kesalahannya sempat dibaca.
-    /// </summary>
     public void WaitIfWindowWouldClose()
     {
         if (!_hasWindow || GetConsoleProcessList(new uint[1], 1) != 1)

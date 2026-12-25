@@ -4,7 +4,6 @@ namespace GtpsGuard;
 
 internal static class AppVersion
 {
-    /// <summary>Contoh: "1.0.0-alpha.1 (6ca303f)". Bagian dalam kurung adalah commit yang dipakai saat build.</summary>
     public static string Text { get; } = Describe(
         typeof(AppVersion).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion);
 

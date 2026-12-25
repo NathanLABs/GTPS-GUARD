@@ -5,7 +5,6 @@ namespace GtpsGuard.Monitoring;
 
 public sealed record MonitorSnapshot(TrafficRates Rates, bool IsUnderAttack);
 
-/// <summary>Satu putaran pemantauan: baca angka, hitung laju, kenali serangan, lalu catat.</summary>
 public sealed class TrafficMonitor(
     ITrafficSource source, Func<GuardConfig> readConfig, TimeProvider time, ILogger<TrafficMonitor> logger)
 {
@@ -16,7 +15,6 @@ public sealed class TrafficMonitor(
     private MonitorSnapshot? _latest;
     private long _lastTimestamp;
 
-    /// <summary>Hasil terakhir, atau null bila belum ada atau pembacaan terakhir gagal.</summary>
     public MonitorSnapshot? Latest => Volatile.Read(ref _latest);
 
     public void Tick()

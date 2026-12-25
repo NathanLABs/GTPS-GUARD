@@ -2,11 +2,6 @@ using Microsoft.Extensions.Logging;
 
 namespace GtpsGuard.Logging;
 
-/// <summary>Menghubungkan log standar .NET ke penulis baris, baik untuk file maupun console.</summary>
-/// <param name="writer">Penulis baris. Pemanggil yang menutupnya, setelah semua log selesai dipakai.</param>
-/// <param name="format">Mengubah catatan menjadi teks.</param>
-/// <param name="readMinimumLevel">Dibaca setiap kali, supaya reload config langsung berlaku.</param>
-/// <param name="time">Sumber waktu.</param>
 public sealed class LineLoggerProvider(
     BackgroundLineWriter writer, Func<LogEntry, string> format, Func<LogLevel> readMinimumLevel, TimeProvider time)
     : ILoggerProvider

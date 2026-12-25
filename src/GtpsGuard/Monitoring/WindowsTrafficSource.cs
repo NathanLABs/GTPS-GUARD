@@ -3,7 +3,6 @@ using Microsoft.Extensions.Logging;
 
 namespace GtpsGuard.Monitoring;
 
-/// <summary>Membaca penghitung bawaan Windows. Tidak butuh driver dan tidak menyentuh paketnya.</summary>
 internal sealed class WindowsTrafficSource(TimeProvider time, ILogger<WindowsTrafficSource> logger) : ITrafficSource
 {
     private static readonly TimeSpan AdapterRefresh = TimeSpan.FromMinutes(1);
@@ -30,7 +29,7 @@ internal sealed class WindowsTrafficSource(TimeProvider time, ILogger<WindowsTra
             _network.GetTcpIPv4Statistics().CurrentConnections + _ipv6Connections);
     }
 
-    // Bila IPv6 dimatikan, angka terakhirnya dibekukan. Kalau dijadikan nol, selisihnya terlihat seperti serangan.
+    // ipv6 mati: angkanya dibekukan, kalau di-nol-in selisihnya kebaca serangan
     private void ReadIPv6()
     {
         if (!_hasIPv6)
@@ -48,7 +47,6 @@ internal sealed class WindowsTrafficSource(TimeProvider time, ILogger<WindowsTra
         }
     }
 
-    // Datagram ke port yang tertutup ikut dihitung, karena banjir ke port acak juga membebani server.
     private static uint CountDatagrams(UdpStatistics statistics) => unchecked((uint)(
         statistics.DatagramsReceived + statistics.IncomingDatagramsDiscarded + statistics.IncomingDatagramsWithErrors));
 
@@ -63,7 +61,6 @@ internal sealed class WindowsTrafficSource(TimeProvider time, ILogger<WindowsTra
             }
             catch (NetworkInformationException)
             {
-                // Kartu baru saja dicabut atau dimatikan. Daftarnya dibaca ulang di putaran berikutnya.
                 _adaptersReadAt = null;
             }
         }
