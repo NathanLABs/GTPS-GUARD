@@ -1,0 +1,25 @@
+# Hasil build
+bin/
+obj/
+publish/
+artifacts/
+TestResults/
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+# Data saat aplikasi berjalan
+logs/
+/config.json
+*.log
+
+# Jangan pernah masuk repo
+*.pfx
+*.p12
+*.key
+*.pem
+*.env
