@@ -78,30 +78,13 @@ internal sealed class ConfigSection(JsonElement element, string path, List<Confi
 
     public IReadOnlyList<int> Ports(string key, IReadOnlyList<int> fallback, int maxCount, IReadOnlySet<int> rdpPorts)
     {
-        if (!TryGet(key, out var value))
-            return fallback;
+        var ports = TryGet(key, out var value) ? ReadPorts(key, value, fallback, maxCount) : fallback;
 
-        if (value.ValueKind != JsonValueKind.Array)
-            return Reject(key, "harus berupa daftar port, contoh [17091]", fallback);
+        // Nilai bawaan ikut diperiksa, karena port RDP bisa saja diganti menjadi port game.
+        foreach (var port in ports.Where(rdpPorts.Contains))
+            Reject(key, $"port {port} dipakai Remote Desktop (RDP) dan tidak boleh disaring");
 
-        var ports = new List<int>();
-        foreach (var item in value.EnumerateArray())
-        {
-            if (item.ValueKind != JsonValueKind.Number || !item.TryGetInt32(out var port) || port is < 1 or > 65535)
-                return Reject(key, $"port harus angka 1 sampai 65535, bukan {Shorten(item)}", fallback);
-
-            if (rdpPorts.Contains(port))
-                return Reject(key, $"port {port} dipakai Remote Desktop (RDP) dan tidak boleh disaring", fallback);
-
-            if (ports.Contains(port))
-                return Reject(key, $"port {port} ditulis lebih dari sekali", fallback);
-
-            ports.Add(port);
-        }
-
-        return ports.Count >= 1 && ports.Count <= maxCount
-            ? ports
-            : Reject(key, $"harus berisi 1 sampai {maxCount} port", fallback);
+        return ports;
     }
 
     public void Reject(string key, string message) => problems.Add(new ConfigProblem(LocationOf(key), message));
@@ -119,6 +102,28 @@ internal sealed class ConfigSection(JsonElement element, string path, List<Confi
             else if (!_knownKeys.Contains(property.Name))
                 problems.Add(new ConfigProblem(LocationOf(property.Name), DescribeUnknown(property.Name), IsUnknownKey: true));
         }
+    }
+
+    private IReadOnlyList<int> ReadPorts(string key, JsonElement value, IReadOnlyList<int> fallback, int maxCount)
+    {
+        if (value.ValueKind != JsonValueKind.Array)
+            return Reject(key, "harus berupa daftar port, contoh [17091]", fallback);
+
+        var ports = new List<int>();
+        foreach (var item in value.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Number || !item.TryGetInt32(out var port) || port is < 1 or > 65535)
+                return Reject(key, $"port harus angka 1 sampai 65535, bukan {Shorten(item)}", fallback);
+
+            if (ports.Contains(port))
+                return Reject(key, $"port {port} ditulis lebih dari sekali", fallback);
+
+            ports.Add(port);
+        }
+
+        return ports.Count >= 1 && ports.Count <= maxCount
+            ? ports
+            : Reject(key, $"harus berisi 1 sampai {maxCount} port", fallback);
     }
 
     private T Reject<T>(string key, string message, T fallback)

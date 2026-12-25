@@ -15,6 +15,7 @@ TestResults/
 # Data saat aplikasi berjalan
 logs/
 /config.json
+/config.lastgood.json*
 *.log
 
 # Jangan pernah masuk repo
