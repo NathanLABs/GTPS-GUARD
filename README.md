@@ -62,7 +62,7 @@ Setelah mengubah file itu, ketik `reload`. Kalau ada yang salah, pengaturan lama
 
 Log ada di folder `logs`, satu file per hari, misalnya `gtps-guard-2026-12-25.log`. File lama dihapus otomatis menurut umur dan ukuran total yang Anda atur.
 
-Di jendela console Anda tidak bisa menyorot teks dengan mouse. Fitur QuickEdit milik Windows sengaja dimatikan, karena satu klik saja bisa menahan semua tulisan ke layar. Untuk menyalin teks, buka file lognya, atau klik kanan judul jendela lalu pilih Edit > Mark.
+Di jendela console bawaan Windows Server, teks tidak bisa disorot dengan mouse. Fitur QuickEdit milik Windows sengaja dimatikan, karena satu klik saja bisa menahan semua tulisan ke layar. Untuk menyalin teks, buka file lognya, atau klik kanan judul jendela lalu pilih Edit > Mark.
 
 ## Batasan
 

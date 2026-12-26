@@ -1,4 +1,4 @@
-// Pengaturan GTPS-GUARD, penjelasan lengkapnya di docs/konfigurasi.md
+// Penjelasan tiap pengaturan: https://github.com/NathanLABs/GTPS-GUARD/blob/main/docs/konfigurasi.md
 // Habis diubah: simpan, lalu ketik reload
 {
   // monitor = cuma mencatat. protect (memblokir) belum ada di versi ini

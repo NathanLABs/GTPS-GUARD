@@ -54,7 +54,7 @@ Serangan dianggap mulai kalau paket UDP masuk melebihi `packetsPerSecond` selama
 
 Angka bawaan 20000 hanya titik awal. Biarkan GTPS-GUARD berjalan beberapa hari, cari nilai puncak tertinggi di ringkasan log saat server sedang ramai, lalu isi `packetsPerSecond` sekitar tiga kali lipatnya. Terlalu rendah membuat jam ramai terbaca sebagai serangan. Terlalu tinggi membuat serangan kecil tidak tercatat.
 
-Yang dihitung adalah semua paket UDP yang masuk ke server, termasuk yang menuju port tertutup.
+Yang dihitung adalah semua paket UDP yang masuk ke server, termasuk yang menuju port tertutup. Paket yang sudah dibuang Windows Firewall mungkin tidak ikut terhitung.
 
 ## logging
 
@@ -66,11 +66,11 @@ Yang dihitung adalah semua paket UDP yang masuk ke server, termasuk yang menuju 
 | `maxTotalSizeMb` | `500` | 20 sampai 100000, minimal 2 kali `maxFileSizeMb` |
 | `retentionDays` | `14` | 1 sampai 365 |
 
-`directory` yang ditulis tanpa nama drive dihitung dari folder `config.json`. Kalau foldernya tidak bisa ditulis, `reload` ditolak dan log tetap masuk ke folder lama.
+`directory` yang ditulis tanpa nama drive dihitung dari folder `config.json`. Kalau folder barunya tidak bisa ditulis, `reload` ditolak dan log tetap masuk ke folder lama. Kalau masalahnya sudah ada sejak GTPS-GUARD dinyalakan, tool tetap berjalan dan menampilkan peringatan, tetapi log tidak tersimpan sampai foldernya dibetulkan.
 
 `level` menentukan catatan paling ringan yang ikut ditulis. Dengan `"warning"`, ringkasan trafik tidak lagi muncul, sedangkan awal dan akhir serangan tetap tercatat.
 
-File log baru dibuat setiap hari, atau lebih cepat kalau ukurannya mencapai `maxFileSizeMb`. File yang lebih tua dari `retentionDays` hari dihapus. File tertua juga dihapus kalau ukuran total hampir melewati `maxTotalSizeMb`. GTPS-GUARD hanya menghapus file log buatannya sendiri, jadi file lain di folder yang sama aman.
+File log baru dibuat setiap hari, atau lebih cepat kalau ukurannya mencapai `maxFileSizeMb`. Yang disimpan adalah hari ini dan `retentionDays` hari sebelumnya yang punya catatan. Hari saat server mati tidak dihitung, jadi log lama tidak hilang gara-gara server lama tidak dinyalakan. File tertua juga dihapus kalau ukuran total hampir melewati `maxTotalSizeMb`. GTPS-GUARD hanya menghapus file log buatannya sendiri, jadi file lain di folder yang sama aman.
 
 ## Kalau config.json bermasalah
 
