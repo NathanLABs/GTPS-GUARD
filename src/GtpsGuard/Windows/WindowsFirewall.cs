@@ -10,7 +10,8 @@ internal sealed record FirewallState(int RuleCount, IReadOnlyDictionary<string, 
 
 internal sealed class WindowsFirewall : IFirewall
 {
-    private const string Description = "Dibuat otomatis oleh GTPS-GUARD dan dihapus lagi saat berhenti";
+    private const string Description =
+        "Dibuat otomatis oleh GTPS-GUARD dan dihapus lagi saat berhenti. Aman dihapus kalau GTPS-GUARD sudah tidak dipakai.";
     private const int MostCopies = 20;
 
     private static readonly (int Flag, string Name)[] Profiles = [(1, "Domain"), (2, "Private"), (4, "Public")];
@@ -54,13 +55,15 @@ internal sealed class WindowsFirewall : IFirewall
         {
             Use((_, rules) =>
             {
-                if (Find(rules, rule.Name) is { } existing)
+                if (Find(rules, rule.Name) is not { } existing)
                 {
-                    Marshal.FinalReleaseComObject(existing);
-                    DeleteAll(rules, rule.Name);
+                    rules.Add(prepared);
+                    return true;
                 }
 
-                rules.Add(prepared);
+                existing.LocalPorts = rule.LocalPorts;
+                existing.RemoteAddresses = rule.RemoteAddresses;
+                Marshal.FinalReleaseComObject(existing);
                 return true;
             });
         }
@@ -100,6 +103,7 @@ internal sealed class WindowsFirewall : IFirewall
             && rule.LocalPorts == wanted.LocalPorts
             && rule.Direction == FirewallCom.Inbound
             && rule.Action == FirewallCom.Block
+            && rule.Enabled
             && ReadAddresses(rule.RemoteAddresses).Ranges.SequenceEqual(ReadAddresses(wanted.RemoteAddresses).Ranges);
 
         return isAsWanted

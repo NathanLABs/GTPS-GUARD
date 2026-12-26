@@ -1,4 +1,3 @@
-using System.Text;
 using GtpsGuard.Logging;
 
 namespace GtpsGuard.Configuration;
@@ -132,18 +131,7 @@ public sealed class ConfigStore
 
     private IReadOnlyList<ConfigProblem> KeepCopy(string json)
     {
-        var problem = TryWrite(_lastGoodPath, () =>
-        {
-            var temporary = _lastGoodPath + ".tmp";
-            using (var file = new FileStream(temporary, FileMode.Create))
-            {
-                file.Write(Encoding.UTF8.GetBytes(json));
-                file.Flush(flushToDisk: true);
-            }
-
-            File.Move(temporary, _lastGoodPath, overwrite: true);
-        });
-
+        var problem = TryWrite(_lastGoodPath, () => SafeFile.Write(_lastGoodPath, json));
         return problem is null ? [] : [problem];
     }
 
