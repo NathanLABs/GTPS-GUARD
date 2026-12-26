@@ -20,5 +20,6 @@ Format file ini mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.
 - `config.lastgood.json` sebagai cadangan bila `config.json` rusak atau hilang.
 - Log harian dengan rotasi, batas umur, dan batas ukuran total.
 - Perintah `status`, `mode`, `reload`, `help`, dan `exit`.
+- Tes otomatis di Windows Server 2022 lewat GitHub Actions, termasuk driver dan Windows Firewall yang asli.
 - `tools/ambil-windivert.ps1` untuk mengunduh WinDivert dari rilis resminya dan mencocokkan hash-nya.
 - Profil publish untuk membuat satu file `.exe` yang sudah membawa .NET.

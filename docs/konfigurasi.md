@@ -23,7 +23,7 @@ Setelah mengubah file ini, simpan lalu ketik `reload` di jendela GTPS-GUARD. Tid
 
 Mode juga bisa diganti lewat perintah `mode protect` dan `mode monitor`. Yang dipakai adalah keputusan terakhir. Kalau Anda mengetik `mode protect` padahal di file tertulis `monitor`, GTPS-GUARD tetap memakai `protect` setelah restart, sampai Anda mengganti salah satunya lagi.
 
-Mode `protect` dengan batas yang belum pernah dicoba harus disetujui dengan perintah `confirm` dalam 5 menit. Kalau tidak, mode kembali ke `monitor`. Ini juga berlaku setelah Anda mengubah `game` atau `udpFilter`.
+Mode `protect` dengan batas yang belum pernah dicoba harus disetujui dengan perintah `confirm` dalam 5 menit. Kalau tidak, mode kembali ke `monitor`. Ini juga berlaku setelah Anda mengubah `game` atau `udpFilter`. `confirm` ditolak selama filternya belum jalan, karena berarti batasnya juga belum dicoba.
 
 ## game
 
@@ -39,7 +39,9 @@ Port Remote Desktop (3389, atau port pengganti yang Anda atur di Windows) tidak 
 `slots` adalah jumlah koneksi maksimum di server game, yaitu angka `peerCount` di `enet_host_create`. Angka ini **tidak** membatasi jumlah pemain. Gunanya untuk menghitung berapa koneksi setengah jadi yang masih aman. Koneksi setengah jadi adalah permintaan masuk yang sudah dijawab server tetapi tidak dilanjutkan pengirimnya, dan masing-masing menahan satu slot selama sekitar 30 detik.
 
 - Mulai 10% dari `slots`, alamat baru harus mengulang permintaannya sekali. Game melakukannya sendiri dalam setengah detik.
-- Mulai 25%, alamat baru ditolak dulu sampai slotnya lega. Pemain yang sedang main tidak terpengaruh. Alamat yang sudah pernah main minimal satu menit sejak GTPS-GUARD menyala tetap bisa masuk.
+- Mulai 25%, alamat baru hanya diterima sedikit demi sedikit, sekitar satu per detik untuk 128 slot. Mulai 50% semuanya ditolak dulu sampai slotnya lega.
+
+Pemain yang sedang main tidak terpengaruh. Alamat yang sudah pernah main minimal satu menit sejak GTPS-GUARD menyala punya jalur sendiri, jadi tetap bisa masuk.
 
 ## web
 
@@ -78,9 +80,11 @@ Perintah `status` dan ringkasan di log menyebut alasannya:
 | terlalu cepat | jatah alamat ini habis |
 | koneksi dari satu IP kebanyakan | sudah mencapai `connectionsPerIp`, atau ada 10 koneksi setengah jadi |
 | disuruh mengulang | permintaan masuk harus dikirim ulang karena sedang ramai |
-| koneksi baru penuh | koneksi setengah jadi sudah mencapai 25% dari `slots` |
+| koneksi baru penuh | terlalu banyak koneksi setengah jadi |
 
-Paket yang tidak bisa dipahami diloloskan dan dihitung sebagai "belum pasti". Dalam 10 detik pertama setelah GTPS-GUARD menyala, alasan "bukan pemain" belum dipakai, karena filter masih mempelajari siapa yang sedang main.
+Paket yang tidak bisa dipahami diloloskan dan dihitung sebagai "belum pasti".
+
+Alasan "bukan pemain" baru dipakai setelah filter mengamati 10 detik dan melihat server game membalas seseorang. Kalau balasan server tidak terlihat selama 5 detik, misalnya karena server kosong, alasan itu dimatikan dulu. Filter lebih baik kelolosan daripada memutus pemain asli.
 
 Di mode `monitor` keputusan yang sama tetap dihitung, tetapi paketnya tidak dibuang. Lihat angka itu dulu sebelum menyalakan `protect`.
 
@@ -93,7 +97,7 @@ Di mode `monitor` keputusan yang sama tetap dihitung, tetapi paketnya tidak dibu
 
 Tulis alamat tunggal seperti `"203.0.113.7"`, atau jaringan seperti `"203.0.113.0/24"` dan `"2001:db8::/32"`. Paling lebar /8 untuk IPv4 dan /16 untuk IPv6.
 
-`blacklist` memblokir terus sampai dihapus dari file. `whitelist` menang atas `blacklist` dan ban, dan tidak kena batas paket maupun `connectionsPerIp`. Pemeriksaan ukuran dan "bukan pemain" tetap berlaku untuknya, karena pengirim UDP bisa memalsukan alamat.
+`blacklist` memblokir terus sampai dihapus dari file. Alamat komputer sendiri, seperti `127.0.0.1` dan `::1`, tidak bisa dimasukkan ke sini. `whitelist` menang atas `blacklist` dan ban, dan tidak kena batas paket maupun `connectionsPerIp`. Pemeriksaan ukuran dan "bukan pemain" tetap berlaku untuknya, karena pengirim UDP bisa memalsukan alamat.
 
 Alamat juga bisa ditambahkan tanpa menyentuh file ini, dengan `whitelist add 203.0.113.7`.
 
@@ -165,4 +169,4 @@ Untuk kembali ke pengaturan bawaan, hentikan GTPS-GUARD, hapus `config.json` dan
 
 File ini dibuat GTPS-GUARD sendiri di sebelah `config.json`. Isinya mode terakhir yang Anda pilih lewat perintah, batas yang sudah Anda setujui dengan `confirm`, dan alamat dari perintah `whitelist add`. Anda tidak perlu mengubahnya.
 
-Kalau file ini rusak, GTPS-GUARD menyala di mode `monitor` dan memberi tahu Anda.
+Kalau file ini rusak, GTPS-GUARD menyala di mode `monitor` dan memberi tahu Anda. Isi lamanya disalin ke `config.state.rusak.json`, jadi alamat whitelist Anda masih bisa dilihat di sana.

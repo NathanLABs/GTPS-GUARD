@@ -1,5 +1,7 @@
 # GTPS-GUARD
 
+[![uji di Windows Server](https://github.com/NathanLABs/GTPS-GUARD/actions/workflows/uji-windows.yml/badge.svg)](https://github.com/NathanLABs/GTPS-GUARD/actions/workflows/uji-windows.yml)
+
 Tool untuk membantu melindungi Growtopia Private Server (GTPS) dari DDoS, dibuat untuk Windows Server 2019/2022.
 
 > **Masih dalam pengembangan.** Versi ini sudah bisa menyaring paket game (UDP). Perlindungan untuk web dan login belum ada. Bacalah bagian [Batasan](#batasan) sebelum memakainya di server sungguhan.
@@ -19,7 +21,7 @@ Pertama kali dijalankan, GTPS-GUARD memakai mode `monitor`: semuanya dihitung, t
 | Tahap | Isi | Status |
 |---|---|---|
 | 1 | Config, log, mode monitor | selesai |
-| 2 | Filter paket game (UDP), ban, aturan firewall | sedang diuji |
+| 2 | Filter paket game (UDP), ban, aturan firewall | selesai |
 | 3 | Reverse proxy untuk web dan login, rate limit, anti-slowloris | belum |
 | 4 | Under Attack Mode, filter User-Agent dan Range, halaman berpassword | belum |
 | 5 | Redis, Memcached, enkripsi, kompresi | belum |
@@ -61,7 +63,7 @@ Beberapa antivirus menandai WinDivert sebagai berisiko, karena driver yang sama 
 
 Ketik `mode protect`, lalu minta beberapa pemain mencoba masuk dan bermain. Kalau lancar, ketik `confirm` dalam 5 menit.
 
-Tanpa `confirm`, mode kembali ke `monitor`. Kalau sebelumnya ada minimal 10 pemain dan jumlahnya turun lebih dari separuh dalam 5 menit itu, mode juga kembali sendiri. Setelah disetujui, `protect` tetap dipakai setelah restart.
+Tanpa `confirm`, mode kembali ke `monitor`. `confirm` juga ditolak kalau filternya belum jalan. Kalau sebelumnya ada minimal 10 pemain dan jumlahnya turun lebih dari separuh dalam 5 menit itu, mode juga kembali sendiri. Setelah disetujui, `protect` tetap dipakai setelah restart.
 
 Kalau ada masalah, ketik `panic`. Filter berhenti membuang paket, semua aturan firewall buatan GTPS-GUARD dihapus, dan mode tetap `monitor` sampai Anda mengetik `mode protect` lagi.
 
@@ -123,9 +125,10 @@ Di jendela console bawaan Windows Server, teks tidak bisa disorot dengan mouse. 
 
 - Tool di dalam VPS tidak bisa menahan serangan yang sudah memenuhi jaringan VPS. Kalau jaringan Anda 1 Gbps dan serangannya 5 Gbps, paketnya sudah macet sebelum sampai ke Windows. Serangan sebesar itu harus ditahan penyedia VPS.
 - Web dan login belum dilindungi. Alamat yang diban memang tidak bisa membuka port web, tetapi banjir ke web belum dikenali.
-- Penyerang yang sabar bisa memakai banyak alamat palsu yang mengulang permintaannya persis seperti game. Pemain yang sedang main dan alamat yang sudah pernah main tetap aman, tetapi pemain dari alamat baru bisa sulit masuk selama serangan itu.
+- Penyerang bisa memakai banyak alamat palsu yang mengulang permintaan masuk persis seperti game. Pemain yang sedang main dan alamat yang sudah pernah main tetap aman, tetapi pemain dari alamat baru sulit masuk selama serangan itu. Dalam simulasi server 128 slot, hanya 3 sampai 6 dari 20 pemain baru yang berhasil, dan 20 dari 20 pemain lama. Tanpa GTPS-GUARD tidak ada yang berhasil.
+- Alamat pemain lama hanya diingat selama GTPS-GUARD menyala.
 - Driver WinDivert mungkin ditolak di VPS yang mengaktifkan Secure Boot. `selftest` akan memberi tahu. Dalam keadaan itu, isi `udpFilter.enabled` dengan `false`; yang tersisa hanya `ban` dan `blacklist`.
-- Belum pernah dicoba dengan server GTPS dan pemain sungguhan.
+- Filter, aturan firewall, dan `.exe`-nya diuji otomatis di Windows Server 2022 milik GitHub, memakai server game tiruan. Belum pernah dicoba dengan server GTPS dan pemain sungguhan, dan belum pernah di Windows Server 2019.
 
 ## Menjalankan tes
 
