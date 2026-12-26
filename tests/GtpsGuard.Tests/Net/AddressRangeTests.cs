@@ -94,6 +94,21 @@ public class AddressRangeTests
         Assert.Equal(isTooWide, range.IsTooWideToBlock);
     }
 
+    [Theory]
+    [InlineData("127.0.0.1", true)]
+    [InlineData("127.0.0.0/8", true)]
+    [InlineData("::1", true)]
+    [InlineData("::", true)]
+    [InlineData("0.0.0.0", true)]
+    [InlineData("203.0.113.7", false)]
+    [InlineData("2001:db8::1", false)]
+    public void Addresses_of_this_computer_are_recognised(string text, bool expected)
+    {
+        Assert.True(AddressRange.TryParse(text, out var range, out _));
+
+        Assert.Equal(expected, range.IsThisComputer);
+    }
+
     [Fact]
     public void Merged_range_that_is_no_network_is_written_as_from_and_to()
     {

@@ -86,8 +86,8 @@ public static partial class ConfigParser
             UdpFilter = root.Section("udpFilter", filter => ReadUdpFilter(filter, defaults.UdpFilter)),
             Access = root.Section("access", access => new AccessConfig
             {
-                Whitelist = access.Addresses("whitelist", MaxAddresses),
-                Blacklist = access.Addresses("blacklist", MaxAddresses)
+                Whitelist = access.Addresses("whitelist", MaxAddresses, isBlocking: false),
+                Blacklist = access.Addresses("blacklist", MaxAddresses, isBlocking: true)
             }),
             Ban = root.Section("ban", ban => new BanConfig
             {

@@ -113,7 +113,7 @@ internal sealed partial class ConfigSection(JsonElement element, string path, Li
             : Reject(key, $"harus berupa daftar 1 sampai {maxCount} angka, contoh [{string.Join(", ", fallback)}]", fallback);
     }
 
-    public IReadOnlyList<AddressRange> Addresses(string key, int maxCount)
+    public IReadOnlyList<AddressRange> Addresses(string key, int maxCount, bool isBlocking)
     {
         if (!TryGet(key, out var value))
             return [];
@@ -128,7 +128,7 @@ internal sealed partial class ConfigSection(JsonElement element, string path, Li
         var mistakes = 0;
         foreach (var item in value.EnumerateArray())
         {
-            if (TryReadAddress(item, out var range, out var problem))
+            if (TryReadAddress(item, isBlocking, out var range, out var problem))
                 ranges.Add(range);
             else if (++mistakes <= MostProblemsPerList)
                 Reject(key, problem);
@@ -140,7 +140,7 @@ internal sealed partial class ConfigSection(JsonElement element, string path, Li
         return ranges;
     }
 
-    private static bool TryReadAddress(JsonElement item, out AddressRange range, out string problem)
+    private static bool TryReadAddress(JsonElement item, bool isBlocking, out AddressRange range, out string problem)
     {
         range = default;
         problem = $"alamat harus ditulis di dalam tanda kutip, bukan {Shorten(item)}";
@@ -149,7 +149,9 @@ internal sealed partial class ConfigSection(JsonElement element, string path, Li
 
         if (range.IsTooWideToBlock)
             problem = $"{range} terlalu lebar, paling lebar /8 untuk IPv4 dan /16 untuk IPv6";
-        return !range.IsTooWideToBlock;
+        else if (isBlocking && range.IsThisComputer)
+            problem = $"{range} adalah komputer ini sendiri, jadi tidak bisa diblokir";
+        return problem.Length == 0;
     }
 
     public void Reject(string key, string message) => problems.Add(new ConfigProblem(LocationOf(key), message));

@@ -259,6 +259,13 @@ public class ConfigParserTests
     }
 
     [Fact]
+    public void Own_computer_cannot_be_put_on_the_blacklist()
+    {
+        Assert.Contains("komputer ini", ParseSingleProblem("""{ "access": { "blacklist": ["::1"] } }""").Message);
+        ParseValid("""{ "access": { "whitelist": ["127.0.0.1"] } }""");
+    }
+
+    [Fact]
     public void Long_list_of_wrong_addresses_does_not_flood_the_screen()
     {
         var addresses = string.Join(',', Enumerable.Repeat("\"salah\"", 500));

@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Net;
 using GtpsGuard.Bans;
 using GtpsGuard.Configuration;
 using GtpsGuard.Net;
@@ -10,10 +9,6 @@ namespace GtpsGuard.Commands;
 public sealed class BanCommand(BanList bans, AccessRules access, Func<GuardMode> readMode) : IGuardCommand
 {
     private const int MostMinutes = 30 * 24 * 60;
-
-    private static readonly AddressSet ThisComputer = AddressSet.From(
-        [new AddressRange(ClientAddress.FromIPv4([127, 0, 0, 0]), ClientAddress.FromIPv4([127, 255, 255, 255])),
-         new AddressRange(ClientAddress.From(IPAddress.IPv6Loopback), ClientAddress.From(IPAddress.IPv6Loopback))]);
 
     public string Name => "ban";
 
@@ -32,10 +27,10 @@ public sealed class BanCommand(BanList bans, AccessRules access, Func<GuardMode>
         if (target.IsTooWideToBlock)
             return $"{target} terlalu lebar. Paling lebar /8 untuk IPv4 dan /16 untuk IPv6.";
 
-        if (ThisComputer.Contains(target.First))
+        if (target.IsThisComputer)
             return $"{target} adalah komputer ini sendiri.";
 
-        if (access.Current.Allowed.Contains(target.First) && access.Current.Allowed.Contains(target.Last))
+        if (access.Current.Allowed.Covers(target))
             return $"{target} ada di whitelist. Keluarkan dulu dari whitelist kalau memang mau diban.";
 
         TimeSpan? length = null;

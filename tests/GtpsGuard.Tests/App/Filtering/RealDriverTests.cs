@@ -134,7 +134,8 @@ public sealed class RealDriverTests : IAsyncLifetime
         await game.Join(Stranger);
         mayGoOn.Set();
 
-        Assert.Contains(_logger.MessagesAt(LogLevel.Error), message => message.Contains("macet"));
+        await game.Until(
+            () => _logger.MessagesAt(LogLevel.Error).Any(message => message.Contains("macet")), "tidak dicatat di log");
     }
 
     [Fact(Skip = Machine.NeedsDriver, SkipUnless = nameof(Machine.HasDriver), SkipType = typeof(Machine))]

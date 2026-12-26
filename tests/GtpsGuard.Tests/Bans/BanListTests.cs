@@ -127,6 +127,18 @@ public class BanListTests
     }
 
     [Fact]
+    public void Lifting_a_ban_that_ended_a_moment_ago_still_counts_as_a_change()
+    {
+        _bans.Add(Visitor, "coba");
+        _time.Advance(TimeSpan.FromMinutes(10));
+        var before = _bans.Version;
+
+        Assert.False(_bans.Remove(Visitor));
+
+        Assert.NotEqual(before, _bans.Version);
+    }
+
+    [Fact]
     public void Bans_that_cover_an_address_can_be_looked_up()
     {
         _bans.Add(Range("203.0.113.0/24"), "satu jaringan");

@@ -19,6 +19,7 @@ internal sealed class GameTraffic : IDisposable
     private readonly IPAddress _serverAddress;
     private readonly uint _interfaceIndex;
     private readonly ConcurrentDictionary<IPEndPoint, int> _received = [];
+    private readonly ConcurrentDictionary<IPEndPoint, bool> _connected = [];
     private long _total;
     private long _seen;
 
@@ -114,9 +115,11 @@ internal sealed class GameTraffic : IDisposable
                 _received.AddOrUpdate((IPEndPoint)sender, 1, (_, count) => count + 1);
                 Interlocked.Increment(ref _total);
 
-                // dua balasan langsung = server beneran ngobrol, bukan cuma ngulang jawaban
+                // enet cuma jawab yang pernah minta koneksi. dua balasan langsung = beneran ngobrol
                 var isConnect = EnetHeader.LooksLikeConnect(buffer.AsSpan(0, length));
-                for (var i = 0; i < (isConnect ? 2 : 1); i++)
+                if (isConnect)
+                    _connected.TryAdd((IPEndPoint)sender, true);
+                for (var i = 0; _connected.ContainsKey((IPEndPoint)sender) && i < (isConnect ? 2 : 1); i++)
                     _server.SendTo(buffer, 0, 20, SocketFlags.None, sender);
             }
         }

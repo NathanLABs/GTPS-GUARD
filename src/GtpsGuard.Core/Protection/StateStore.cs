@@ -20,6 +20,8 @@ public sealed record GuardState
 // yang harus diingat walau server restart, tapi bukan urusan config.json
 public sealed class StateStore
 {
+    private const int ReadAttempts = 20;
+
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
@@ -50,7 +52,7 @@ public sealed class StateStore
             if (!File.Exists(path) && !Directory.Exists(path))
                 return new StateStore(path, new GuardState());
 
-            var state = JsonSerializer.Deserialize<GuardState>(File.ReadAllText(path), Options);
+            var state = JsonSerializer.Deserialize<GuardState>(Read(path), Options);
             return new StateStore(path, state ?? throw new JsonException("kosong"));
         }
         catch (Exception error)
@@ -60,9 +62,39 @@ public sealed class StateStore
             [
                 new ConfigProblem(
                     Path.GetFileName(path),
-                    $"tidak bisa dibaca: {reason}. Mode monitor dipakai dulu, dan alamat dari perintah whitelist harus ditambahkan lagi")
+                    $"tidak bisa dibaca: {reason}. Mode monitor dipakai dulu, dan alamat dari perintah whitelist harus ditambahkan lagi.{KeepAside(path)}")
             ];
             return new StateStore(path, new GuardState()) { _isDamaged = true };
+        }
+    }
+
+    // antivirus atau backup kadang megang file ini sebentar
+    private static string Read(string path)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return File.ReadAllText(path);
+            }
+            catch (IOException) when (attempt < ReadAttempts)
+            {
+                Thread.Sleep(100);
+            }
+        }
+    }
+
+    private static string KeepAside(string path)
+    {
+        var copy = Path.ChangeExtension(path, ".rusak.json");
+        try
+        {
+            File.Copy(path, copy, overwrite: true);
+            return $" Isi lamanya disalin ke {Path.GetFileName(copy)}";
+        }
+        catch (Exception)
+        {
+            return "";
         }
     }
 

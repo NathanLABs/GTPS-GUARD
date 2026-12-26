@@ -46,11 +46,13 @@ public sealed class BanList(Func<BanConfig> readConfig, TimeProvider time, int c
     {
         lock (_lock)
         {
-            if (!_entries.Remove(target, out var entry) || LeftOf(entry) <= TimeSpan.Zero)
+            if (!_entries.Remove(target, out var entry))
                 return false;
 
-            _version++;
-            return true;
+            // bisa jadi baru habis barusan dan belum sempat ditandai
+            if (!entry.HasEnded)
+                _version++;
+            return LeftOf(entry) > TimeSpan.Zero;
         }
     }
 

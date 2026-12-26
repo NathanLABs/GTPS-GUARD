@@ -67,6 +67,34 @@ public sealed class StateStoreTests : IDisposable
     }
 
     [Fact]
+    public void Damaged_file_is_kept_aside_before_it_is_overwritten()
+    {
+        const string Content = """{ "whitelist": ["203.0.113.7", "198.51.100.4" }""";
+        File.WriteAllText(_path, Content);
+        var store = StateStore.Open(_path, out var problems);
+        Assert.Contains("config.state.rusak.json", Assert.Single(problems).Message);
+
+        store.Change(s => s with { ChosenMode = GuardMode.Monitor });
+        store.Change(s => s with { ChosenMode = GuardMode.Protect });
+
+        Assert.Equal(Content, File.ReadAllText(_folder.PathOf("config.state.rusak.json")));
+    }
+
+    [Fact]
+    public async Task File_that_is_briefly_in_use_is_read_a_moment_later()
+    {
+        StateStore.Open(_path, out _).Change(s => s with { ConfirmedLimits = "2000" });
+        var locked = new FileStream(_path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        var release = Task.Delay(300, TestContext.Current.CancellationToken).ContinueWith(_ => locked.Dispose(), TaskScheduler.Default);
+
+        var store = StateStore.Open(_path, out var problems);
+        await release;
+
+        Assert.Empty(problems);
+        Assert.Equal("2000", store.Current.ConfirmedLimits);
+    }
+
+    [Fact]
     public void Change_that_cannot_be_saved_still_works_until_the_next_restart()
     {
         Directory.CreateDirectory(_path);

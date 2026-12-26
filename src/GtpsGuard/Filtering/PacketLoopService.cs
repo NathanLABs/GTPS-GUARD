@@ -99,7 +99,8 @@ internal abstract class PacketLoopService(
         finally
         {
             port.StopReceiving();
-            await Task.WhenAny(running, Task.Delay(TimeToFinish, CancellationToken.None));
+            if (!stuck.Task.IsCompleted)
+                await Task.WhenAny(running, Task.Delay(TimeToFinish, CancellationToken.None));
             port.Dispose();
             OnClosed();
         }

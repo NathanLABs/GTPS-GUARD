@@ -9,6 +9,10 @@ public readonly record struct AddressRange(ClientAddress First, ClientAddress La
     // lebih lebar dari /8 (ipv6 /16) hampir pasti salah ketik
     public bool IsTooWideToBlock => Last.Value - First.Value >= UInt128.One << (First.IsIPv4 ? 24 : 112);
 
+    // termasuk 0.0.0.0 dan ::, windows firewall juga nolak yang ipv6
+    public bool IsThisComputer =>
+        First.IsIPv4 ? First.Value >> 24 == 0xFFFF7F || (First == Last && (uint)First.Value == 0) : Last.Value <= 1;
+
     public bool Contains(ClientAddress address) => address >= First && address <= Last;
 
     public static bool TryParse(string text, out AddressRange range, out string problem)

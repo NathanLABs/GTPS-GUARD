@@ -6,6 +6,7 @@ public sealed class FirewallSync(IFirewall firewall, ILogger logger)
 {
     // null = masih ada di windows tapi isinya gak yakin
     private readonly Dictionary<string, FirewallRule?> _written = [];
+    private readonly Dictionary<string, string> _failures = [];
 
     public int Count => _written.Count;
 
@@ -35,6 +36,15 @@ public sealed class FirewallSync(IFirewall firewall, ILogger logger)
         return _written.Keys.ToList().Count(Delete);
     }
 
+    // true = ada aturan yang dihapus orang lain, perlu ditulis lagi
+    public bool ForgetMissing()
+    {
+        var missing = _written.Keys.Except(firewall.ListNames()).ToList();
+        foreach (var name in missing)
+            _written.Remove(name);
+        return missing.Count > 0;
+    }
+
     private bool Delete(string name)
     {
         var isDeleted = Try(name, () => firewall.Delete(name));
@@ -48,11 +58,17 @@ public sealed class FirewallSync(IFirewall firewall, ILogger logger)
         try
         {
             change();
+            _failures.Remove(name);
             return true;
         }
         catch (Exception error)
         {
-            logger.LogError(error, "Aturan firewall {Rule} tidak bisa diubah", name);
+            // dicoba lagi tiap beberapa detik, jadi yang sama cukup dicatat sekali
+            var reason = Wording.Reason(error);
+            if (_failures.GetValueOrDefault(name) != reason)
+                logger.LogError(error, "Aturan firewall {Rule} tidak bisa diubah: {Reason}", name, reason);
+
+            _failures[name] = reason;
             return false;
         }
     }

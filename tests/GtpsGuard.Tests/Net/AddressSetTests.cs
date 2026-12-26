@@ -51,6 +51,20 @@ public class AddressSetTests
         Assert.Equal(["192.0.2.1-192.0.2.9", "192.0.2.11-192.0.2.254"], set.Ranges.Select(r => r.ToString()));
     }
 
+    [Theory]
+    [InlineData("192.0.2.0/25", true)]
+    [InlineData("192.0.2.9", true)]
+    [InlineData("192.0.2.0/24", false)]
+    [InlineData("198.51.100.0/24", false)]
+    [InlineData("203.0.113.0/24", false)]
+    public void Range_is_covered_only_when_every_address_of_it_is(string text, bool expected)
+    {
+        var set = Set("192.0.2.0/25", "198.51.100.0", "198.51.100.255");
+        Assert.True(AddressRange.TryParse(text, out var range, out _));
+
+        Assert.Equal(expected, set.Covers(range));
+    }
+
     [Fact]
     public void Agrees_with_a_plain_search_on_random_ranges()
     {

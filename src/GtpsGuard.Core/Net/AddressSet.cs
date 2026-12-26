@@ -59,6 +59,8 @@ public sealed class AddressSet
         return false;
     }
 
+    public bool Covers(AddressRange range) => _ranges.Any(r => r.Contains(range.First) && r.Contains(range.Last));
+
     private static void Cut(AddressRange range, ReadOnlySpan<AddressRange> holes, List<AddressRange> left)
     {
         var first = range.First;

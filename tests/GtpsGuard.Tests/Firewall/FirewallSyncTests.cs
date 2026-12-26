@@ -75,6 +75,34 @@ public class FirewallSyncTests
     }
 
     [Fact]
+    public void Same_failure_is_logged_once_until_it_changes()
+    {
+        _firewall.Refuse = "GTPSGuard_Ban_UDP_01";
+        for (var i = 0; i < 5; i++)
+            _sync.Apply([Rule(1, "192.0.2.1")]);
+        Assert.Single(_logger.MessagesAt(LogLevel.Error));
+
+        _firewall.Refuse = null;
+        _sync.Apply([Rule(1, "192.0.2.1")]);
+        _firewall.Refuse = "GTPSGuard_Ban_UDP_01";
+        _sync.Apply([Rule(1, "192.0.2.9")]);
+        Assert.Equal(2, _logger.MessagesAt(LogLevel.Error).Count());
+    }
+
+    [Fact]
+    public void Rules_removed_by_someone_else_are_noticed()
+    {
+        _sync.Apply([Rule(1, "192.0.2.1"), Rule(2, "192.0.2.2")]);
+        Assert.False(_sync.ForgetMissing());
+
+        _firewall.Rules.TryRemove("GTPSGuard_Ban_UDP_01", out _);
+        Assert.True(_sync.ForgetMissing());
+        _sync.Apply([Rule(1, "192.0.2.1"), Rule(2, "192.0.2.2")]);
+
+        Assert.Equal(2, _firewall.Rules.Count);
+    }
+
+    [Fact]
     public void Rule_that_cannot_be_deleted_is_not_forgotten()
     {
         _sync.Apply([Rule(1, "192.0.2.1"), Rule(2, "192.0.2.2")]);
