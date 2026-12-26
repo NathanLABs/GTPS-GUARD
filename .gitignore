@@ -5,6 +5,9 @@ publish/
 artifacts/
 TestResults/
 
+# Diambil lewat tools/ambil-windivert.ps1
+lib/windivert/
+
 # IDE
 .vs/
 .vscode/
