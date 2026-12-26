@@ -175,13 +175,24 @@ public sealed class ModeControllerTests : IDisposable
         Assert.Equal(GuardMode.Monitor, _modes.Current);
     }
 
-    [Fact]
-    public void Changed_limits_have_to_be_confirmed_again()
+    public static TheoryData<GameConfig, UdpFilterConfig> OtherLimits => new()
+    {
+        { new GameConfig { Slots = 20 }, new UdpFilterConfig() },
+        { new GameConfig { UdpPorts = [17095] }, new UdpFilterConfig() },
+        { new GameConfig(), new UdpFilterConfig { PacketsPerSecondPerIp = 100 } },
+        { new GameConfig(), new UdpFilterConfig { KilobytesPerSecondPerIp = 50 } },
+        { new GameConfig(), new UdpFilterConfig { ConnectionsPerIp = 3 } },
+        { new GameConfig(), new UdpFilterConfig { Enabled = false } }
+    };
+
+    [Theory]
+    [MemberData(nameof(OtherLimits))]
+    public void Changed_limits_have_to_be_confirmed_again(GameConfig game, UdpFilterConfig filter)
     {
         _modes.Switch(GuardMode.Protect);
         _modes.Confirm();
 
-        Reload(_config with { UdpFilter = new UdpFilterConfig { PacketsPerSecondPerIp = 100 } });
+        Reload(_config with { Game = game, UdpFilter = filter });
 
         Assert.Equal(TimeSpan.FromMinutes(5), _modes.ConfirmTimeLeft);
         Pass(TimeSpan.FromMinutes(5));

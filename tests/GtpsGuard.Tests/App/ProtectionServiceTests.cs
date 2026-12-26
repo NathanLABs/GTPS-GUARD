@@ -73,6 +73,62 @@ public sealed class ProtectionServiceTests : IDisposable
     }
 
     [Fact]
+    public void Loss_of_players_ends_an_unconfirmed_protect()
+    {
+        _host.Flows.StartWatching(_time.GetTimestamp());
+        for (var i = 1; i <= 20; i++)
+        {
+            var player = Key($"203.0.113.{i}");
+            _host.Flows.NoteReply(player, _time.GetTimestamp());
+            _host.Flows.NoteReply(player, _time.GetTimestamp());
+            _host.Flows.Find(player)!.NoteHeard(_time.GetTimestamp());
+        }
+
+        Pass(1);
+        Assert.Equal(20, _service.ReadSnapshot().Players);
+
+        _modes.Switch(GuardMode.Protect);
+        Pass(40);
+
+        Assert.Equal(GuardMode.Monitor, _modes.Current);
+    }
+
+    [Fact]
+    public void Senders_that_never_finish_connecting_are_forgotten()
+    {
+        _host.Flows.NoteReply(Key("203.0.113.7"), _time.GetTimestamp());
+
+        Pass(40);
+
+        Assert.Null(_host.Flows.Find(Key("203.0.113.7")));
+    }
+
+    [Fact]
+    public void Trouble_inside_the_filter_is_logged_once_per_kind()
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            _host.Filter.Rules = null!;
+            Send("203.0.113.7", EnetPackets.Data());
+            Pass(1);
+        }
+
+        Assert.Single(_logger.MessagesAt(LogLevel.Error));
+    }
+
+    [Fact]
+    public void Failed_sends_are_reported_once_in_the_next_summary()
+    {
+        _host.NoteSendFailure();
+
+        Pass(61);
+        Assert.Single(_logger.MessagesAt(LogLevel.Warning));
+
+        Pass(61);
+        Assert.Single(_logger.MessagesAt(LogLevel.Warning));
+    }
+
+    [Fact]
     public void Drop_rate_counts_only_what_was_really_dropped()
     {
         Pass(1);
@@ -139,6 +195,12 @@ public sealed class ProtectionServiceTests : IDisposable
 
         Pass(61);
         Assert.Equal(2, _logger.Entries.Count);
+    }
+
+    private static FlowKey Key(string address)
+    {
+        Assert.True(ClientAddress.TryParse(address, out var parsed));
+        return new FlowKey(parsed, 5000, Packets.GamePort);
     }
 
     private void Pass(int seconds)

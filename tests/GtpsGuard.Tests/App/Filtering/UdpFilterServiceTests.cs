@@ -120,6 +120,33 @@ public sealed class UdpFilterServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Every_new_trouble_is_logged_even_when_it_looks_like_the_last_one()
+    {
+        _driver.Error = new DriverException("rusak", "betulkan");
+        await _service.StartAsync(Cancelled);
+        await Until(() => _host.Status.State == FilterState.Failed);
+        _driver.Error = null;
+        await Until(() => _host.Status.State == FilterState.Watching);
+
+        _driver.Latest.Fail(new InvalidOperationException("rusak"));
+        await Until(() => _driver.History.Count == 2);
+
+        Assert.Equal(2, _logger.MessagesAt(LogLevel.Warning).Count());
+    }
+
+    [Fact]
+    public async Task Lost_connection_to_the_driver_is_noticed()
+    {
+        await _service.StartAsync(Cancelled);
+        await Until(() => _host.Status.State == FilterState.Watching);
+
+        _driver.Latest.StopReceiving();
+        await Until(() => _driver.History.Count == 2);
+
+        Assert.Contains("terputus", Assert.Single(_logger.MessagesAt(LogLevel.Warning)));
+    }
+
+    [Fact]
     public async Task Pause_after_a_failure_ends_early_when_the_mode_changes()
     {
         _driver.Error = new DriverException("rusak", "betulkan");
@@ -226,10 +253,13 @@ public sealed class UdpFilterServiceTests : IAsyncLifetime
             _driver.Prepare = null;
         };
 
+        var stuck = _host.Filter;
         await _service.StartAsync(Cancelled);
         await Until(() => _driver.History.Count == 2);
         await Until(() => _host.Status.State == FilterState.Blocking);
         mayGoOn.Set();
+
+        Assert.NotSame(stuck, _host.Filter);
 
         Assert.True(_driver.History[0].Port.IsReleased);
         Assert.Equal(0, _kills);

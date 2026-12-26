@@ -112,6 +112,35 @@ public class PacketPumpTests
     }
 
     [Fact]
+    public void Now_and_then_a_failed_send_is_no_reason_to_give_up()
+    {
+        var sent = 0;
+        _port.OnSend = () => ++sent % 100 == 0;
+        for (var i = 0; i < 250; i++)
+            _port.Deliver(Unclear);
+
+        RunToEnd(isEnforcing: true);
+
+        Assert.Equal(250, _port.Sent.Count);
+    }
+
+    [Fact]
+    public void Clock_moves_on_with_every_batch()
+    {
+        _port.OnSend = () =>
+        {
+            _time.Advance(TimeSpan.FromSeconds(1));
+            return true;
+        };
+        _port.Deliver(Newcomer);
+        _port.Deliver(Newcomer);
+
+        RunToEnd(isEnforcing: true);
+
+        Assert.Equal(2, _port.Sent.Count);
+    }
+
+    [Fact]
     public void Sending_that_keeps_failing_gives_up()
     {
         _port.OnSend = () => false;

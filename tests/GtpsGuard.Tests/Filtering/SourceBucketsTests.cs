@@ -57,6 +57,22 @@ public class SourceBucketsTests
     }
 
     [Fact]
+    public void Many_noisy_addresses_at_once_are_all_held_to_their_own_limit()
+    {
+        var passed = new int[50];
+        for (var round = 0; round < 1_000; round++)
+        {
+            for (var i = 0; i < passed.Length; i++)
+            {
+                if (TryTake($"192.0.2.{i}"))
+                    passed[i]++;
+            }
+        }
+
+        Assert.All(passed, count => Assert.Equal(200, count));
+    }
+
+    [Fact]
     public void Large_packets_run_into_the_byte_limit_first()
     {
         Assert.Equal(100, CountPassed("192.0.2.1", attempts: 500, bytes: 1_000));

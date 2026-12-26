@@ -52,6 +52,9 @@ public sealed class ProtectionChecksTests : IDisposable
         _rdpPorts = [3389, 17091];
 
         Assert.Equal((CheckOutcome.Failed, true), (Find("Remote Desktop").Outcome, Find("Remote Desktop").IsRequired));
+
+        _rdpPorts = [443];
+        Assert.Equal(CheckOutcome.Failed, Find("Remote Desktop").Outcome);
     }
 
     [Theory]

@@ -107,11 +107,26 @@ public class FirewallSyncTests
     {
         _sync.Apply([Rule(1, "192.0.2.1"), Rule(2, "192.0.2.2")]);
         _firewall.Refuse = "GTPSGuard_Ban_UDP_01";
+        Assert.False(_sync.Apply([Rule(2, "192.0.2.2")]));
 
         Assert.Equal(1, _sync.RemoveAll());
         Assert.Equal(["GTPSGuard_Ban_UDP_01"], _firewall.Rules.Keys);
 
         _firewall.Refuse = null;
+        _sync.Apply([]);
+
+        Assert.Empty(_firewall.Rules);
+    }
+
+    [Fact]
+    public void Rule_that_was_written_before_the_error_is_cleaned_up_too()
+    {
+        var rule = Rule(1, "192.0.2.1");
+        _firewall.AfterWriting = () => throw new IOException("putus di tengah");
+        Assert.False(_sync.Apply([rule]));
+        Assert.Single(_firewall.Rules);
+
+        _firewall.AfterWriting = null;
         _sync.Apply([]);
 
         Assert.Empty(_firewall.Rules);

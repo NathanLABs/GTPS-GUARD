@@ -141,6 +141,40 @@ public sealed class FirewallServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Rules_go_at_once_when_protection_ends_and_refused_ones_are_tried_again()
+    {
+        Ban("203.0.113.7");
+        _isProtecting = true;
+        await _service.StartAsync(Cancelled);
+        await Until(() => _service.Status.Rules == 2);
+        _firewall.Refuse = "*";
+        _firewall.Calls.Clear();
+
+        _isProtecting = false;
+        await Until(() => _service.Status.Problem.Length > 0);
+        await Task.Delay(250, Cancelled);
+        Assert.Equal(2, _firewall.Calls.Count);
+        Assert.False(_service.IsClear);
+
+        _firewall.Refuse = null;
+        await Until(() => _service.IsClear);
+        Assert.Empty(_firewall.Rules);
+    }
+
+    [Fact]
+    public async Task Web_ports_come_from_the_settings()
+    {
+        _config = new GuardConfig { Web = new WebConfig { Ports = [8080] } };
+        Ban("203.0.113.7");
+        _isProtecting = true;
+
+        await _service.StartAsync(Cancelled);
+        await Until(() => _service.Status.Rules == 2);
+
+        Assert.Contains(_firewall.Rules.Values, rule => rule.LocalPorts == "8080");
+    }
+
+    [Fact]
     public async Task Leftovers_that_cannot_be_removed_come_with_advice()
     {
         AddLeftover();

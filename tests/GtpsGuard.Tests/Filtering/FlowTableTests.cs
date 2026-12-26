@@ -270,6 +270,51 @@ public class FlowTableTests
     }
 
     [Fact]
+    public void Ipv6_player_is_remembered_and_forgotten_by_network()
+    {
+        Assert.True(ClientAddress.TryParse("2001:db8::7", out var address));
+        Assert.True(ClientAddress.TryParse("2001:db8::8", out var neighbour));
+        for (var i = 0; i < 70; i++)
+        {
+            Reply(new FlowKey(address, 5000, GamePort));
+            Advance(1);
+        }
+
+        Assert.True(_flows.IsRegular(address));
+        Assert.True(_flows.IsRegular(neighbour));
+
+        Advance(61);
+        Assert.Null(_flows.UsageOf(address));
+    }
+
+    [Fact]
+    public void Oldest_remembered_address_makes_room_for_new_ones()
+    {
+        var flows = new FlowTable(_time, capacity: 1_000, mostRegulars: 10);
+        void Play(int from, int to)
+        {
+            for (var second = 0; second < 63; second++)
+            {
+                for (var i = from; i < to; i++)
+                {
+                    flows.NoteReply(Player(i), _time.GetTimestamp());
+                    flows.NoteReply(Player(i), _time.GetTimestamp());
+                }
+
+                _time.Advance(TimeSpan.FromSeconds(1));
+                flows.Sweep(_time.GetTimestamp());
+            }
+        }
+
+        Play(0, 1);
+        Assert.True(flows.IsRegular(Player(0).Address));
+
+        Play(1, 11);
+        Assert.False(flows.IsRegular(Player(0).Address));
+        Assert.All(Enumerable.Range(1, 10), i => Assert.True(flows.IsRegular(Player(i).Address)));
+    }
+
+    [Fact]
     public void Remembered_addresses_have_a_limit()
     {
         var flows = new FlowTable(_time, capacity: 1_000, mostRegulars: 50);

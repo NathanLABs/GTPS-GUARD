@@ -8,12 +8,16 @@ public class WatchdogTests
 
     private readonly FakePort _port = new();
     private volatile bool _isStuck;
+    private TimeSpan _timeAway;
     private int _rescues;
     private int _kills;
 
-    [Fact]
-    public async Task Healthy_loop_is_left_alone()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(100)]
+    public async Task Healthy_loop_is_left_alone(int busyMilliseconds)
     {
+        _timeAway = TimeSpan.FromMilliseconds(busyMilliseconds);
         using var watchdog = Start();
 
         await Task.Delay(Patience * 3, TestContext.Current.CancellationToken);
@@ -72,7 +76,7 @@ public class WatchdogTests
 
     private Watchdog Start() => new(
         _port,
-        () => _isStuck ? TimeSpan.FromSeconds(5) : TimeSpan.Zero,
+        () => _isStuck ? TimeSpan.FromSeconds(5) : _timeAway,
         onRescued: () => Interlocked.Increment(ref _rescues),
         kill: () => Interlocked.Increment(ref _kills),
         Patience);

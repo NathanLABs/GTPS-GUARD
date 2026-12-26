@@ -83,6 +83,19 @@ public sealed class BuiltInCommandTests : IDisposable
     }
 
     [Fact]
+    public void Reload_does_not_undo_a_panic()
+    {
+        WriteConfig("""{ "mode": "protect" }""");
+        Reload();
+        _modes.Switch(GuardMode.Monitor);
+
+        WriteConfig("""{ "mode": "protect", "monitor": { "summaryMinutes": 9 } }""");
+        Reload();
+
+        Assert.Equal(GuardMode.Monitor, _modes.Current);
+    }
+
+    [Fact]
     public void Reload_says_when_the_mode_in_the_file_is_not_the_one_in_use()
     {
         _modes.Switch(GuardMode.Protect);

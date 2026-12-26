@@ -86,6 +86,7 @@ public class AddressRangeTests
     [InlineData("10.0.0.0/7", true)]
     [InlineData("0.0.0.0/0", true)]
     [InlineData("2001::/16", false)]
+    [InlineData("2000::/15", true)]
     [InlineData("2000::/3", true)]
     public void Range_that_covers_a_large_part_of_the_internet_is_recognised(string text, bool isTooWide)
     {
@@ -115,6 +116,8 @@ public class AddressRangeTests
         var range = new AddressRange(Address("192.0.2.5"), Address("192.0.2.9"));
 
         Assert.Equal("192.0.2.5-192.0.2.9", range.ToString());
+        Assert.Equal(
+            "192.0.2.1-192.0.2.254", new AddressRange(Address("192.0.2.1"), Address("192.0.2.254")).ToString());
     }
 
     private static ClientAddress Address(string text)

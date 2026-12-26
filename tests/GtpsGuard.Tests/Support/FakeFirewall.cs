@@ -15,6 +15,8 @@ internal sealed class FakeFirewall : IFirewall
 
     public Action? WhileWriting { get; set; }
 
+    public Action? AfterWriting { get; set; }
+
     public FirewallState State { get; set; } =
         new(500, new Dictionary<string, bool> { ["Public"] = true }, IsManagedByPolicy: false);
 
@@ -28,6 +30,7 @@ internal sealed class FakeFirewall : IFirewall
         WhileWriting?.Invoke();
         Check(rule.Name);
         Rules[rule.Name] = rule;
+        AfterWriting?.Invoke();
     }
 
     public void Delete(string name)

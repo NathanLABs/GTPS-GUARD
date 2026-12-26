@@ -106,6 +106,15 @@ public class UdpPacketTests
     }
 
     [Fact]
+    public void Packet_too_short_for_what_its_header_promises_is_refused()
+    {
+        var player = IPAddress.Parse("2001:db8::7");
+
+        Assert.False(UdpPacket.TryRead(Packets.IPv4(Player, Server, new byte[5]), out _));
+        Assert.False(UdpPacket.TryRead(Packets.IPv6(player, player, [17, 255, 0, 0, 0, 0, 0, 0], nextHeader: 0), out _));
+    }
+
+    [Fact]
     public void Random_bytes_never_cause_an_exception()
     {
         var random = new Random(17091);

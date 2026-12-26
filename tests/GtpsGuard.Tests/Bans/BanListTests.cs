@@ -166,6 +166,18 @@ public class BanListTests
     }
 
     [Fact]
+    public void Repeating_a_ban_in_a_full_list_pushes_nobody_out()
+    {
+        var bans = new BanList(() => new BanConfig(), _time, capacity: 2);
+        bans.Add(Range("192.0.2.1"), "coba");
+        bans.Add(Range("192.0.2.2"), "coba");
+
+        bans.Add(Range("192.0.2.2"), "coba lagi");
+
+        Assert.Equal(2, bans.Active.Count);
+    }
+
+    [Fact]
     public void Steps_come_from_the_configuration_of_that_moment()
     {
         var config = new BanConfig { Minutes = [1] };

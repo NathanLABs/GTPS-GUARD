@@ -82,6 +82,16 @@ public class UdpFilterTests
     }
 
     [Fact]
+    public void Error_inside_the_filter_lets_the_packet_pass()
+    {
+        _filter.Rules = null!;
+
+        Assert.Equal(Verdict.Unsure, Send(Player, EnetPackets.Data()));
+        Assert.NotNull(_filter.LastError);
+        Assert.Equal(0, _filter.Removed);
+    }
+
+    [Fact]
     public void Blocked_address_is_dropped_even_while_playing()
     {
         Join(Player);
@@ -149,6 +159,61 @@ public class UdpFilterTests
     }
 
     [Fact]
+    public void Share_of_a_sender_that_was_only_answered_once_refills_slowly()
+    {
+        Send(Player, EnetPackets.Connect());
+        Reply(Player);
+        for (var i = 0; i < 500; i++)
+            Send(Player, EnetPackets.Data());
+
+        _time.Advance(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(20, Enumerable.Range(0, 500).Count(_ => Send(Player, EnetPackets.Data()) == Verdict.Player));
+    }
+
+    [Theory]
+    [InlineData("203.0.113.7", false)]
+    [InlineData("2001:db8::", true)]
+    public void One_address_or_ipv6_network_may_only_ask_for_so_many_connections_at_once(string address, bool isNetwork)
+    {
+        _filter.Rules = FilterRules.From(
+            new GuardConfig { Game = new GameConfig { Slots = 1_000 } }, AddressSet.Empty, AddressSet.Empty);
+
+        var passed = Enumerable.Range(1, 90).Count(i => Verdict.Newcomer == (isNetwork
+            ? Send($"{address}{i:x}", EnetPackets.Connect())
+            : Send(address, EnetPackets.Connect(), port: 5000 + i)));
+
+        Assert.Equal(20, passed);
+    }
+
+    [Fact]
+    public void Copy_of_a_connection_request_that_follows_at_once_is_dropped()
+    {
+        Assert.Equal(Verdict.Newcomer, Send(Player, EnetPackets.Connect()));
+        _time.Advance(TimeSpan.FromMilliseconds(100));
+
+        Assert.Equal(Verdict.MustRetry, Send(Player, EnetPackets.Connect()));
+    }
+
+    [Fact]
+    public void Requests_in_the_name_of_an_allowed_address_cannot_fill_the_server_either()
+    {
+        _filter.Rules = FilterRules.From(Config, Set(Player), AddressSet.Empty);
+
+        Assert.Equal(25, Enumerable.Range(5_000, 5_000)
+            .Count(port => Send(Player, EnetPackets.Connect(), port) == Verdict.Newcomer));
+    }
+
+    [Fact]
+    public void Allowed_address_has_no_packet_limit_while_the_filter_is_learning()
+    {
+        _flows.StopWatching();
+        _filter.Rules = FilterRules.From(Config, Set(Player), AddressSet.Empty);
+
+        Assert.All(Enumerable.Range(0, 10_000), _ => Assert.Equal(Verdict.Unsure, Send(Player, EnetPackets.Data())));
+    }
+
+    [Fact]
     public void Repeated_connection_request_costs_the_server_nothing_extra()
     {
         Send(Player, EnetPackets.Connect());
@@ -165,7 +230,13 @@ public class UdpFilterTests
 
         Assert.Equal(3, Enumerable.Range(0, 50).Count(_ => Send(Player, EnetPackets.Connect()) == Verdict.Newcomer));
 
-        _time.Advance(TimeSpan.FromSeconds(5));
+        for (var i = 0; i < 4; i++)
+        {
+            _time.Advance(TimeSpan.FromSeconds(1));
+            Assert.Equal(Verdict.MustRetry, Send(Player, EnetPackets.Connect()));
+        }
+
+        _time.Advance(TimeSpan.FromSeconds(1.1));
         Assert.Equal(Verdict.Newcomer, Send(Player, EnetPackets.Connect()));
     }
 
@@ -433,6 +504,27 @@ public class UdpFilterTests
         Send(Player, EnetPackets.Data());
 
         Assert.Equal(Address(Player), Assert.Single(_filter.LoudestDropped).Address);
+
+        for (var i = 0; i < 300; i++)
+        {
+            _time.Advance(TimeSpan.FromSeconds(1));
+            Decide([]);
+        }
+
+        Assert.Empty(_filter.LoudestDropped);
+    }
+
+    [Fact]
+    public void Fresh_filter_goes_on_with_the_rules_and_counts_of_the_stuck_one()
+    {
+        _filter.Rules = FilterRules.From(Config, AddressSet.Empty, Set(Player));
+        Send(Player, EnetPackets.Data());
+
+        var fresh = new UdpFilter(_flows, _time, _filter);
+        var verdict = fresh.Decide(Packets.Udp(Player, 5000, EnetPackets.Data()), _time.GetTimestamp(), isEnforcing: true);
+
+        Assert.Equal(Verdict.Blocked, verdict);
+        Assert.Equal(2, fresh.Removed);
     }
 
     [Fact]

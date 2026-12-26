@@ -60,6 +60,19 @@ public class TopSourcesTests
     }
 
     [Fact]
+    public void Fading_halves_the_count_even_after_a_flood_of_made_up_senders()
+    {
+        for (var i = 0; i < 200_000; i++)
+            _sources.Note(MadeUp(i));
+        for (var i = 0; i < 10_000; i++)
+            _sources.Note(Loud(1));
+
+        _sources.Fade();
+
+        Assert.InRange(_sources.List(1)[0].Packets, 4_900, 5_100);
+    }
+
+    [Fact]
     public void Noting_a_sender_does_not_allocate()
     {
         Assert.Equal(0, Allocation.Of(() =>
