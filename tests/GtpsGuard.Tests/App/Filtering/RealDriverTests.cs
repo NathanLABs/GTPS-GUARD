@@ -12,6 +12,7 @@ public sealed class RealDriverTests : IAsyncLifetime
 {
     private const string Player = "198.18.0.1";
     private const string Stranger = "198.18.0.2";
+    private const string SomeoneElse = "198.18.0.99";
 
     private readonly UdpFilterHost _host = new(TimeProvider.System);
     private readonly ListLogger<UdpFilterService> _logger = new();
@@ -67,7 +68,7 @@ public sealed class RealDriverTests : IAsyncLifetime
         await game.Until(() => _host.Filter.ReadCounts().Of(Verdict.NotAPlayer) == 50, "penyusup tidak terlihat filter");
 
         Assert.Equal(0, game.ReceivedFrom(Stranger));
-        Assert.Equal(101, _host.Filter.ReadCounts().Seen);
+        Assert.Equal(102, _host.Filter.ReadCounts().Seen);
         Assert.Equal(0, _host.SendFailures);
     }
 
@@ -165,7 +166,7 @@ public sealed class RealDriverTests : IAsyncLifetime
             $"{200_000 / seconds:N0} paket/detik, terlihat {_host.Filter.ReadCounts().Seen:N0}, pemain {arrived} dari {sent}");
 
         Assert.InRange(arrived, sent * 0.95, sent);
-        Assert.Equal(arrived + 1, game.Total);
+        Assert.Equal(arrived + 2, game.Total);
     }
 
     private async Task StartFilter(GameTraffic game, bool isProtecting, IPacketDriver? driver = null)
@@ -182,7 +183,8 @@ public sealed class RealDriverTests : IAsyncLifetime
         var wanted = isProtecting ? FilterState.Blocking : FilterState.Watching;
         await game.Until(() => _host.Status.State == wanted, $"filter tidak jalan: {_host.Status}");
 
-        // aturan "bukan pemain" baru dipakai setelah 10 detik mengamati
+        // aturan "bukan pemain" baru dipakai setelah 10 detik mengamati dan ada pemain yang dibalas
+        await game.Join(SomeoneElse);
         await game.Until(
             () => _host.Flows.IsReliable(TimeProvider.System.GetTimestamp()), "server tidak diamati", seconds: 15);
     }

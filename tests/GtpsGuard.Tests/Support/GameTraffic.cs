@@ -18,6 +18,7 @@ internal sealed class GameTraffic : IDisposable
     private readonly Socket _server = new(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
     private readonly IPAddress _serverAddress;
     private readonly uint _interfaceIndex;
+    private readonly Timer _ping;
     private readonly ConcurrentDictionary<IPEndPoint, int> _received = [];
     private readonly ConcurrentDictionary<IPEndPoint, bool> _connected = [];
     private long _total;
@@ -38,6 +39,9 @@ internal sealed class GameTraffic : IDisposable
         _server.ReceiveBufferSize = 16 * 1024 * 1024;
         _server.Bind(new IPEndPoint(_serverAddress, Port));
         new Thread(Serve) { IsBackground = true }.Start();
+
+        // enet nyapa pemainnya tiap setengah detik
+        _ping = new Timer(_ => Ping(), null, TimeSpan.FromSeconds(0.5), TimeSpan.FromSeconds(0.5));
     }
 
     public long Total => Interlocked.Read(ref _total);
@@ -81,6 +85,7 @@ internal sealed class GameTraffic : IDisposable
 
     public void Dispose()
     {
+        _ping.Dispose();
         _server.Dispose();
         _players.Dispose();
         _afterFilter.StopReceiving();
@@ -100,6 +105,19 @@ internal sealed class GameTraffic : IDisposable
         catch (ObjectDisposedException)
         {
             // tesnya selesai
+        }
+    }
+
+    private void Ping()
+    {
+        try
+        {
+            foreach (var player in _connected.Keys)
+                _server.SendTo(new byte[20], player);
+        }
+        catch (Exception error) when (error is SocketException or ObjectDisposedException)
+        {
+            // servernya ditutup
         }
     }
 
