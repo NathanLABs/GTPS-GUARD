@@ -78,7 +78,7 @@ public sealed class BackgroundLineWriter : IDisposable
             else
                 Interlocked.Increment(ref _lost);
 
-            if (_queue.Count > 0)
+            if (_queue.Count > 0 || _unflushed == 0)
                 continue;
 
             AnnounceLoss();

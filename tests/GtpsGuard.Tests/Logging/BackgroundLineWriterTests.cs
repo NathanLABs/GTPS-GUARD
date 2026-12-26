@@ -130,6 +130,23 @@ public class BackgroundLineWriterTests
     }
 
     [Fact]
+    public void Loss_is_not_announced_before_a_line_got_through()
+    {
+        _output.IsBroken = true;
+        _output.WhenClosed = () =>
+        {
+            _output.IsBroken = false;
+            _time.Advance(TimeSpan.FromSeconds(30));
+        };
+        var writer = Create();
+
+        writer.Post("a");
+        writer.Dispose();
+
+        Assert.Equal(1, _output.Attempts);
+    }
+
+    [Fact]
     public void Loss_count_survives_many_failed_retries()
     {
         var writer = Create();
@@ -304,6 +321,7 @@ public class BackgroundLineWriterTests
         public volatile bool IsFlushBroken;
         public volatile bool IsWriting;
         public volatile Exception? UnexpectedError;
+        public volatile Action? WhenClosed;
 
         public int Attempts => Volatile.Read(ref _attempts);
 
@@ -336,6 +354,7 @@ public class BackgroundLineWriterTests
         public void Close()
         {
             _buffer.Clear();
+            WhenClosed?.Invoke();
             Interlocked.Increment(ref _closeCount);
         }
     }
