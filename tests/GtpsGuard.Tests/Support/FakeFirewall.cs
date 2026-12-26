@@ -11,12 +11,14 @@ internal sealed class FakeFirewall : IFirewall
 
     public string? Refuse { get; set; }
 
+    public Exception? Error { get; set; }
+
     public FirewallState State { get; set; } =
         new(500, new Dictionary<string, bool> { ["Public"] = true }, IsManagedByPolicy: false);
 
-    public IReadOnlyList<string> ListNames() => [.. Rules.Keys];
+    public IReadOnlyList<string> ListNames() => Error is null ? [.. Rules.Keys] : throw Error;
 
-    public FirewallState ReadState() => State;
+    public FirewallState ReadState() => Error is null ? State : throw Error;
 
     public void Write(FirewallRule rule)
     {

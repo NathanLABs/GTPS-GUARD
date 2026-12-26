@@ -12,6 +12,9 @@ internal sealed class WindowsFirewall : IFirewall
         "Dibuat otomatis oleh GTPS-GUARD dan dihapus lagi saat berhenti. Aman dihapus kalau GTPS-GUARD sudah tidak dipakai.";
     private const int MostCopies = 20;
 
+    // EPT_S_NOT_REGISTERED
+    private const int ServiceIsOff = unchecked((int)0x800706D9);
+
     private static readonly (int Flag, string Name)[] Profiles = [(1, "Domain"), (2, "Private"), (4, "Public")];
 
     public FirewallState ReadState() => Use((policy, rules) =>
@@ -160,6 +163,10 @@ internal sealed class WindowsFirewall : IFirewall
             {
                 Marshal.FinalReleaseComObject(rules);
             }
+        }
+        catch (COMException error) when (error.HResult == ServiceIsOff)
+        {
+            throw new IOException("layanan Windows Defender Firewall sedang mati", error);
         }
         finally
         {

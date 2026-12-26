@@ -2,7 +2,7 @@ using Microsoft.Extensions.Logging;
 
 namespace GtpsGuard.Firewall;
 
-public sealed class FirewallSync(IFirewall firewall, ILogger<FirewallSync> logger)
+public sealed class FirewallSync(IFirewall firewall, ILogger logger)
 {
     // null = masih ada di windows tapi isinya gak yakin
     private readonly Dictionary<string, FirewallRule?> _written = [];
