@@ -1,0 +1,41 @@
+name: uji di Windows Server
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  uji:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    env:
+      DOTNET_NOLOGO: 1
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Ambil WinDivert
+        run: .\tools\ambil-windivert.ps1
+
+      - name: Build
+        run: dotnet build GtpsGuard.slnx
+
+      - name: Tes
+        run: dotnet test --solution GtpsGuard.slnx --no-build
+
+      - name: Buat GTPS-GUARD.exe
+        run: |
+          dotnet publish src/GtpsGuard -p:PublishProfile=win-x64
+          .\publish\GTPS-GUARD.exe --version
