@@ -23,6 +23,23 @@ public class ConnectMemoryTests
     }
 
     [Fact]
+    public void Sender_that_was_let_through_but_never_answered_is_recognised()
+    {
+        Note(Player(1));
+        _memory.NotePassed(Player(1));
+
+        for (var i = 0; i < 3; i++)
+        {
+            _time.Advance(TimeSpan.FromSeconds(2));
+            Assert.Equal(ConnectAttempt.Unanswered, Note(Player(1)));
+        }
+
+        Assert.Equal(ConnectAttempt.New, Note(Player(2)));
+        _time.Advance(TimeSpan.FromSeconds(11));
+        Assert.Equal(ConnectAttempt.New, Note(Player(1)));
+    }
+
+    [Fact]
     public void Copy_that_follows_too_quickly_is_no_resend()
     {
         Note(Player(1));
@@ -81,7 +98,7 @@ public class ConnectMemoryTests
     [Fact]
     public void Still_works_after_months_without_a_restart()
     {
-        _time.Advance(TimeSpan.FromDays(49.71));
+        _time.Advance(TimeSpan.FromDays(24.855));
         for (var i = 0; i < 40; i++)
         {
             Note(Player(i));

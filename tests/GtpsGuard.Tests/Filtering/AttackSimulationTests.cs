@@ -67,6 +67,8 @@ public class AttackSimulationTests
     [InlineData(Attack.FiftyThatRepeat, 0, 19)]
     [InlineData(Attack.HundredThatRepeat, 0, 14)]
     [InlineData(Attack.FewImitatorsPerSecond, 0, 18)]
+    [InlineData(Attack.GarbageThatLooksLikeRequests, 0, 18)]
+    [InlineData(Attack.GarbageThatLooksLikeRequests, 70, 18)]
     public void Newcomers_get_in_too_unless_the_attack_fills_all_free_slots(Attack attack, int online, int atLeast)
     {
         Assert.InRange(CountLogins(StartServer(online, isProtected: true), attack, firstVisitor: 700), atLeast, Visitors);

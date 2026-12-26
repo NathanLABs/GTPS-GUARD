@@ -318,8 +318,9 @@ public class UdpFilterTests
         _time.Advance(TimeSpan.FromSeconds(0.5));
         var second = Enumerable.Range(0, 5_000).Count(i => Send(Nobody(i), EnetPackets.Connect()) == Verdict.Newcomer);
 
+        // yang kedua: 10 jatah tenang, 25 jatah mengulang, 10 yang tadi sudah lewat
         Assert.Equal(10, first);
-        Assert.Equal(35, second);
+        Assert.Equal(45, second);
     }
 
     [Theory]
@@ -350,6 +351,30 @@ public class UdpFilterTests
             Reply(Player, port);
 
         Assert.Equal(Verdict.Newcomer, Send(Player, EnetPackets.Connect(), port: 7000));
+    }
+
+    [Fact]
+    public void Requests_the_server_never_answers_do_not_use_up_the_share_of_others()
+    {
+        // 1.500 per detik dari 3.000 pengirim yang sama, servernya gak pernah jawab
+        void KeepAsking(double seconds)
+        {
+            for (var i = 0; i < seconds * 1_500; i++)
+            {
+                Send(Nobody(i % 3_000), EnetPackets.Connect());
+                _time.Advance(TimeSpan.FromSeconds(1 / 1_500.0));
+                if (i % 750 == 0)
+                    KeepServerBusy();
+            }
+        }
+
+        KeepAsking(10);
+
+        for (var i = 0; i < 20; i++)
+        {
+            KeepAsking(0.1);
+            Assert.Equal(Verdict.Newcomer, Send(Nobody(10_000 + i), EnetPackets.Connect()));
+        }
     }
 
     [Fact]

@@ -25,6 +25,7 @@ public sealed class UdpFilter
     private TokenBucket _calm;
     private TokenBucket _repeated;
     private TokenBucket _trickle;
+    private TokenBucket _unanswered;
     private TokenBucket _regulars;
     private long _listedAt;
     private int _secondsSinceFade;
@@ -168,10 +169,10 @@ public sealed class UdpFilter
             return TryTake(ref _regulars, calmRate, slots / 4, now) ? Verdict.Newcomer : Verdict.ServerBusy;
 
         var isCalm = halfOpen < slots / 10;
-        if (isCalm && TryTake(ref _calm, calmRate, slots / 10, now))
-            return Verdict.Newcomer;
+        if (isCalm && attempt != ConnectAttempt.Unanswered && TryTake(ref _calm, calmRate, slots / 10, now))
+            return LetIn(key);
 
-        if (attempt != ConnectAttempt.Repeated)
+        if (attempt == ConnectAttempt.New)
             return Verdict.MustRetry;
 
         // seperdelapan terakhir disimpan buat pemain lama
@@ -179,10 +180,20 @@ public sealed class UdpFilter
         if (!isCalm && free <= slots / 8)
             return Verdict.ServerBusy;
 
-        var mayEnter = isCalm || free > slots / 2
-            ? TryTake(ref _repeated, canCount ? Math.Min(1_000, slots * 4) : 90, slots / 4, now)
-            : TryTake(ref _trickle, slots / 32.0, most: 2, now);
-        return mayEnter ? Verdict.Newcomer : Verdict.MustRetry;
+        // yang gak pernah dijawab server biasanya sampah, jangan sampai ngabisin jatah yang lain
+        var mayEnter = (isCalm || free > slots / 2, attempt) switch
+        {
+            (false, _) => TryTake(ref _trickle, slots / 32.0, most: 2, now),
+            (true, ConnectAttempt.Unanswered) => TryTake(ref _unanswered, slots / 4.0, slots / 10, now),
+            _ => TryTake(ref _repeated, canCount ? Math.Min(1_000, slots * 4) : 90, slots / 4, now)
+        };
+        return mayEnter ? LetIn(key) : Verdict.MustRetry;
+    }
+
+    private Verdict LetIn(in FlowKey key)
+    {
+        _connects.NotePassed(key);
+        return Verdict.Newcomer;
     }
 
     private bool TryTakeShared(ClientAddress address, int length, bool isNewConnection, FilterRules rules, long now) =>
