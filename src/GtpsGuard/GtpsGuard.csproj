@@ -21,4 +21,10 @@
     <InternalsVisibleTo Include="GtpsGuard.Tests" />
   </ItemGroup>
 
+  <!-- diisi tools/ambil-windivert.ps1 -->
+  <ItemGroup>
+    <None Include="..\..\lib\windivert\*.*" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+
 </Project>
