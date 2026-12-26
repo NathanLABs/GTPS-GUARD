@@ -61,7 +61,7 @@ Beberapa antivirus menandai WinDivert sebagai berisiko, karena driver yang sama 
 
 Ketik `mode protect`, lalu minta beberapa pemain mencoba masuk dan bermain. Kalau lancar, ketik `confirm` dalam 5 menit.
 
-Tanpa `confirm`, mode kembali ke `monitor`. Mode juga kembali sendiri kalau jumlah pemain turun lebih dari separuh dalam 5 menit itu. Setelah disetujui, `protect` tetap dipakai setelah restart.
+Tanpa `confirm`, mode kembali ke `monitor`. Kalau sebelumnya ada minimal 10 pemain dan jumlahnya turun lebih dari separuh dalam 5 menit itu, mode juga kembali sendiri. Setelah disetujui, `protect` tetap dipakai setelah restart.
 
 Kalau ada masalah, ketik `panic`. Filter berhenti membuang paket, semua aturan firewall buatan GTPS-GUARD dihapus, dan mode tetap `monitor` sampai Anda mengetik `mode protect` lagi.
 
