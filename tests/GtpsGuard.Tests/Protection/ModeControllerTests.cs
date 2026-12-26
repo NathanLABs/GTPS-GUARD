@@ -172,6 +172,36 @@ public sealed class ModeControllerTests : IDisposable
     }
 
     [Fact]
+    public void Limits_corrected_shortly_before_the_deadline_get_their_own_five_minutes()
+    {
+        _modes.Switch(GuardMode.Protect);
+        Pass(TimeSpan.FromSeconds(290));
+
+        Reload(_config with { UdpFilter = new UdpFilterConfig { PacketsPerSecondPerIp = 5_000 } });
+        Assert.Equal(TimeSpan.FromMinutes(5), _modes.ConfirmTimeLeft);
+
+        Pass(TimeSpan.FromSeconds(10));
+        Reload(_config with { Monitor = new MonitorConfig { SummaryMinutes = 9 } });
+        Assert.Equal(TimeSpan.FromSeconds(290), _modes.ConfirmTimeLeft);
+    }
+
+    [Theory]
+    [InlineData(100, 45, GuardMode.Monitor)]
+    [InlineData(12, 10, GuardMode.Protect)]
+    public void New_limits_are_judged_by_the_players_of_that_moment(int before, int after, GuardMode expected)
+    {
+        Pass(TimeSpan.FromSeconds(5), players: 40);
+        _modes.Switch(GuardMode.Protect);
+        _modes.Confirm();
+        Pass(TimeSpan.FromSeconds(60), before);
+
+        Reload(_config with { UdpFilter = new UdpFilterConfig { PacketsPerSecondPerIp = 100 } });
+        Pass(TimeSpan.FromSeconds(40), after);
+
+        Assert.Equal(expected, _modes.Current);
+    }
+
+    [Fact]
     public void Going_back_to_the_confirmed_limits_needs_no_confirmation()
     {
         var confirmed = _config;

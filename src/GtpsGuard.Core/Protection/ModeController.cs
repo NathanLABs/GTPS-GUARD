@@ -25,7 +25,9 @@ public sealed class ModeController
 
     private volatile GuardMode _current;
     private long? _unconfirmedSince;
+    private string _unconfirmedLimits = "";
     private int? _playersBefore;
+    private int? _players;
 
     public ModeController(
         Func<GuardConfig> readConfig, StateStore state, TimeProvider time, ILogger<ModeController> logger)
@@ -99,6 +101,7 @@ public sealed class ModeController
     {
         lock (_lock)
         {
+            _players = players;
             if (FindReasonToStop(players) is not { } reason)
                 return;
 
@@ -110,11 +113,7 @@ public sealed class ModeController
     private string? FindReasonToStop(int? players)
     {
         if (_unconfirmedSince is not { } since)
-        {
-            if (Current == GuardMode.Monitor)
-                _playersBefore = players;
             return null;
-        }
 
         var elapsed = _time.GetElapsedTime(since);
         if (elapsed >= TimeToConfirm)
@@ -127,18 +126,27 @@ public sealed class ModeController
 
     private void Apply(GuardMode mode)
     {
-        Save(state => state with { ChosenMode = mode, ConfigModeThen = _readConfig().Mode });
-        if (mode == Current)
-            return;
-
+        // ganti dulu baru simpan, biar panic gak nunggu disk
         _current = mode;
+        Save(state => state with { ChosenMode = mode, ConfigModeThen = _readConfig().Mode });
         AskIfNotConfirmed();
     }
 
     private void AskIfNotConfirmed()
     {
-        var isAsking = Current == GuardMode.Protect && _state.Current.ConfirmedLimits != DescribeLimits();
-        _unconfirmedSince = isAsking ? _unconfirmedSince ?? _time.GetTimestamp() : null;
+        var limits = DescribeLimits();
+        if (Current != GuardMode.Protect || _state.Current.ConfirmedLimits == limits)
+        {
+            _unconfirmedSince = null;
+            return;
+        }
+
+        if (_unconfirmedSince is not null && _unconfirmedLimits == limits)
+            return;
+
+        _unconfirmedSince = _time.GetTimestamp();
+        _unconfirmedLimits = limits;
+        _playersBefore = _players;
     }
 
     // semua yang kalau salah isi bisa bikin pemain gak bisa masuk
