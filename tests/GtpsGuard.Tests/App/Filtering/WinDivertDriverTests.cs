@@ -26,4 +26,11 @@ public class WinDivertDriverTests
         Assert.Contains(reason, error.Message);
         Assert.NotEmpty(error.Solution);
     }
+
+    [Fact]
+    public void Suggested_command_works_in_powershell_too()
+    {
+        // di powershell "sc" itu Set-Content, bukan sc.exe
+        Assert.Contains("sc.exe delete WinDivert", WinDivertDriver.Explain(1058).Solution);
+    }
 }

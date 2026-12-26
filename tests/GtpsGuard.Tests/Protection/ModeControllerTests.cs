@@ -146,6 +146,37 @@ public sealed class ModeControllerTests : IDisposable
     }
 
     [Fact]
+    public void Monitor_written_in_the_config_is_followed_whatever_the_date_of_the_file()
+    {
+        EditConfig(GuardMode.Protect);
+        Restart();
+        _modes.Switch(GuardMode.Protect);
+        _modes.Confirm();
+
+        // misalnya config.json dikembalikan dari cadangan, tanggalnya ikut yang lama
+        _config = new GuardConfig { Mode = GuardMode.Monitor };
+        _configWrittenAt = _time.GetUtcNow().AddDays(-1);
+        Restart();
+
+        Assert.Equal(GuardMode.Monitor, _modes.Current);
+    }
+
+    [Fact]
+    public void Protect_in_an_old_config_counts_once_the_file_is_saved_again()
+    {
+        _modes.Switch(GuardMode.Monitor);
+        _config = new GuardConfig { Mode = GuardMode.Protect };
+        _configWrittenAt = _time.GetUtcNow().AddDays(-1);
+        Restart();
+        Assert.Equal(GuardMode.Monitor, _modes.Current);
+
+        EditConfig(GuardMode.Protect);
+        Restart();
+
+        Assert.Equal(GuardMode.Protect, _modes.Current);
+    }
+
+    [Fact]
     public void Damaged_state_file_means_only_watching()
     {
         _config = new GuardConfig { Mode = GuardMode.Protect };

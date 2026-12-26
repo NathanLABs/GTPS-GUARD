@@ -129,7 +129,7 @@ public sealed class UdpFilter
         {
             var mayReconnect = flow.TryReconnect(now)
                 && (isAllowed || (TryTakeShared(packet.Source, length, true, rules, now)
-                    && flow.Usage.TryReconnect(rules.ConnectionsPerIp, now, _secondsPerTick)));
+                    && (!flow.IsAlive(now) || flow.Usage.TryReconnect(rules.ConnectionsPerIp, now, _secondsPerTick))));
             return mayReconnect ? Verdict.Newcomer : Verdict.MustRetry;
         }
 
@@ -150,36 +150,39 @@ public sealed class UdpFilter
             return Verdict.TooFast;
 
         // yang setengah jadi megang slot server 30 detik, jadi itu yang dibatasi
-        var isReliable = _flows.IsReliable(now);
-        var busy = rules.Slots / 10;
-        var full = rules.Slots / 4;
+        var canCount = _flows.CanCount(now);
+        var halfOpen = canCount ? _flows.HalfOpenOn(key.GamePort) : 0;
+        var players = canCount ? _flows.SlotsUsedOn(key.GamePort) - halfOpen : 0;
 
+        // pemain lebih banyak dari game.slots berarti angkanya kekecilan
+        var slots = Math.Max(rules.Slots, players + players / 4);
         var isTrusted = isAllowed || _flows.IsRegular(key.Address);
-        if (isReliable && _flows.UsageOf(key.Address) is { } usage
-            && (usage.HalfOpen >= (isTrusted ? full : HalfOpenPerIp)
+        if (canCount && _flows.UsageOf(key.Address) is { } usage
+            && (usage.HalfOpen >= (isTrusted ? Math.Max(slots / 4, HalfOpenPerIp) : HalfOpenPerIp)
                 || (!isAllowed && usage.Connections >= rules.ConnectionsPerIp)))
             return Verdict.TooManyConnections;
 
-        // isi embernya ikut jumlah slot, soalnya hitungan baru naik setelah server sempat jawab
+        // isi dan laju embernya ikut jumlah slot, soalnya hitungan baru naik setelah server sempat jawab
+        var calmRate = canCount ? Math.Min(300, slots * 2) : 30;
         if (isTrusted)
-            return TryTake(ref _regulars, perSecond: 300, full, now) ? Verdict.Newcomer : Verdict.ServerBusy;
+            return TryTake(ref _regulars, calmRate, slots / 4, now) ? Verdict.Newcomer : Verdict.ServerBusy;
 
-        var halfOpen = isReliable ? _flows.HalfOpenOn(key.GamePort) : 0;
-        if (halfOpen >= full)
-        {
-            // tetap dibuka sedikit, kalau ditutup total satu semburan cukup buat ngunci login 30 detik
-            var mayTrickle = halfOpen < rules.Slots / 2 && attempt == ConnectAttempt.Repeated
-                && TryTake(ref _trickle, perSecond: rules.Slots / 128.0, most: 2, now);
-            return mayTrickle ? Verdict.Newcomer : Verdict.ServerBusy;
-        }
-
-        if (halfOpen < busy && TryTake(ref _calm, perSecond: isReliable ? 300 : 30, busy, now))
+        var isCalm = halfOpen < slots / 10;
+        if (isCalm && TryTake(ref _calm, calmRate, slots / 10, now))
             return Verdict.Newcomer;
 
-        return attempt == ConnectAttempt.Repeated
-            && TryTake(ref _repeated, perSecond: isReliable ? 1_000 : 90, full, now)
-                ? Verdict.Newcomer
-                : Verdict.MustRetry;
+        if (attempt != ConnectAttempt.Repeated)
+            return Verdict.MustRetry;
+
+        // seperdelapan terakhir disimpan buat pemain lama
+        var free = slots - players - halfOpen;
+        if (!isCalm && free <= slots / 8)
+            return Verdict.ServerBusy;
+
+        var mayEnter = isCalm || free > slots / 2
+            ? TryTake(ref _repeated, canCount ? Math.Min(1_000, slots * 4) : 90, slots / 4, now)
+            : TryTake(ref _trickle, slots / 32.0, most: 2, now);
+        return mayEnter ? Verdict.Newcomer : Verdict.MustRetry;
     }
 
     private bool TryTakeShared(ClientAddress address, int length, bool isNewConnection, FilterRules rules, long now) =>

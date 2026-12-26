@@ -94,7 +94,7 @@ internal sealed class FirewallService : SupervisedService
         if (_sync.Count > 0)
         {
             _logger.LogWarning(
-                "Masih ada {Count} aturan firewall sisa dari sebelumnya. Jalankan GTPS-GUARD.exe --cleanup sebagai Administrator untuk menghapusnya",
+                "Masih ada {Count} aturan firewall sisa dari sebelumnya. Tutup GTPS-GUARD, lalu jalankan lagi sebagai Administrator supaya sisanya terhapus",
                 _sync.Count);
         }
 

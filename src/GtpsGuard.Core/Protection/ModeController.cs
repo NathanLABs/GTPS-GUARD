@@ -40,14 +40,9 @@ public sealed class ModeController
 
         // yang diputuskan paling akhir yang menang: perintah atau config
         var configured = readConfig().Mode;
-        if (state.Current is { ChosenMode: { } chosen } saved && saved.ConfigModeThen != configured)
-        {
-            Save(s => s with
-            {
-                ChosenMode = configWrittenAt > saved.ChosenAt ? null : chosen,
-                ConfigModeThen = configured
-            });
-        }
+        var isConfigNewer = configured == GuardMode.Monitor || configWrittenAt > state.Current.ChosenAt;
+        if (state.Current.ChosenMode is not null && state.Current.ConfigModeThen != configured && isConfigNewer)
+            Save(s => s with { ChosenMode = null });
 
         var mode = state.Current.ChosenMode ?? configured;
         _current = state.IsDamaged ? GuardMode.Monitor : mode;

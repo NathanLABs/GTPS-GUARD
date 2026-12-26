@@ -1,4 +1,5 @@
 using GtpsGuard.Configuration;
+using GtpsGuard.Filtering;
 using GtpsGuard.Monitoring;
 using GtpsGuard.Tests.Support;
 using Microsoft.Extensions.Logging;
@@ -22,9 +23,9 @@ public class TrafficMonitorTests
         }
     };
 
-    private GuardMode _mode = GuardMode.Monitor;
+    private (GuardMode, FilterState) _defence = (GuardMode.Monitor, FilterState.Watching);
 
-    public TrafficMonitorTests() => _monitor = new TrafficMonitor(_source, () => _config, () => _mode, _time, _logger);
+    public TrafficMonitorTests() => _monitor = new TrafficMonitor(_source, () => _config, () => _defence, _time, _logger);
 
     [Fact]
     public void Snapshot_appears_once_two_readings_can_be_compared()
@@ -55,11 +56,13 @@ public class TrafficMonitorTests
     }
 
     [Theory]
-    [InlineData(GuardMode.Monitor, "tidak ada yang diblokir")]
-    [InlineData(GuardMode.Protect, "sedang menyaring")]
-    public void Attack_message_says_whether_anything_is_done_about_it(GuardMode mode, string expected)
+    [InlineData(GuardMode.Monitor, FilterState.Watching, "tidak ada yang diblokir")]
+    [InlineData(GuardMode.Protect, FilterState.Blocking, "sedang menyaring")]
+    [InlineData(GuardMode.Protect, FilterState.Failed, "tidak disaring")]
+    [InlineData(GuardMode.Protect, FilterState.TurnedOff, "tidak disaring")]
+    public void Attack_message_says_whether_anything_is_done_about_it(GuardMode mode, FilterState filter, string expected)
     {
-        _mode = mode;
+        _defence = (mode, filter);
         _monitor.Tick();
         RunSeconds(6, packetsPerSecond: 35_000);
 

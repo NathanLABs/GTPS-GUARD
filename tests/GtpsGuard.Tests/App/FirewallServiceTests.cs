@@ -184,7 +184,7 @@ public sealed class FirewallServiceTests : IAsyncLifetime
         await Until(() => _service.Status.Problem.Length > 0);
 
         Assert.Contains("Administrator", _service.Status.Problem);
-        Assert.Contains("--cleanup", _logger.MessagesAt(LogLevel.Warning).First());
+        Assert.Contains("jalankan lagi sebagai Administrator", _logger.MessagesAt(LogLevel.Warning).First());
     }
 
     [Fact]

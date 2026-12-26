@@ -38,10 +38,15 @@ Port Remote Desktop (3389, atau port pengganti yang Anda atur di Windows) tidak 
 
 `slots` adalah jumlah koneksi maksimum di server game, yaitu angka `peerCount` di `enet_host_create`. Angka ini **tidak** membatasi jumlah pemain. Gunanya untuk menghitung berapa koneksi setengah jadi yang masih aman. Koneksi setengah jadi adalah permintaan masuk yang sudah dijawab server tetapi tidak dilanjutkan pengirimnya, dan masing-masing menahan satu slot selama sekitar 30 detik.
 
-- Mulai 10% dari `slots`, alamat baru harus mengulang permintaannya sekali. Game melakukannya sendiri dalam setengah detik.
-- Mulai 25%, alamat baru hanya diterima sedikit demi sedikit, sekitar satu per detik untuk 128 slot. Mulai 50% semuanya ditolak dulu sampai slotnya lega.
+Selama koneksi setengah jadi masih di bawah 10% dari `slots`, semua permintaan masuk diterima. Lewat dari itu:
 
-Pemain yang sedang main tidak terpengaruh. Alamat yang sudah pernah main minimal satu menit sejak GTPS-GUARD menyala punya jalur sendiri, jadi tetap bisa masuk.
+- Alamat baru harus mengulang permintaannya sekali. Game melakukannya sendiri dalam setengah detik.
+- Kalau slot kosong tinggal separuh, alamat baru diterima sedikit demi sedikit, sekitar 4 per detik untuk 128 slot.
+- Kalau slot kosong tinggal seperdelapan, alamat baru ditolak dulu. Sisanya disimpan untuk pemain lama.
+
+Pemain yang sedang main tidak terpengaruh. Pemain lama, yaitu alamat yang sudah pernah main minimal satu menit sejak GTPS-GUARD menyala, punya jalur sendiri dan tidak kena aturan di atas.
+
+Kalau `slots` diisi terlalu kecil, GTPS-GUARD memakai jumlah pemain yang terlihat sebagai gantinya. Tetap isi dengan benar, supaya perlindungannya pas.
 
 ## web
 
@@ -78,9 +83,9 @@ Perintah `status` dan ringkasan di log menyebut alasannya:
 | ukuran aneh | isinya kosong, 1 byte, atau lebih dari 4096 byte. Game tidak pernah mengirim seperti itu |
 | bukan pemain | alamat ini belum pernah dibalas server game, dan paketnya bukan permintaan masuk |
 | terlalu cepat | jatah alamat ini habis |
-| koneksi dari satu IP kebanyakan | sudah mencapai `connectionsPerIp`, atau ada 10 koneksi setengah jadi |
+| koneksi dari satu IP kebanyakan | sudah mencapai `connectionsPerIp`, atau ada 10 koneksi setengah jadi (lebih banyak untuk pemain lama) |
 | disuruh mengulang | permintaan masuk harus dikirim ulang karena sedang ramai |
-| koneksi baru penuh | terlalu banyak koneksi setengah jadi |
+| koneksi baru penuh | slot kosong tinggal sedikit karena koneksi setengah jadi |
 
 Paket yang tidak bisa dipahami diloloskan dan dihitung sebagai "belum pasti".
 
@@ -163,7 +168,9 @@ File log baru dibuat setiap hari, atau lebih cepat kalau ukurannya mencapai `max
 | Salah saat pertama kali dinyalakan, belum ada `config.lastgood.json` | GTPS-GUARD tidak berjalan dan semua kesalahan ditampilkan. |
 | Ada nama pengaturan yang tidak dikenal saat dinyalakan | Pengaturan itu diabaikan dan peringatan ditampilkan. |
 
-Untuk kembali ke pengaturan bawaan, hentikan GTPS-GUARD, hapus `config.json` dan `config.lastgood.json`, lalu jalankan lagi.
+Kalau ada beberapa nilai yang salah, semuanya ditampilkan sekaligus. Salah tulis JSON, misalnya kurang koma, ditampilkan satu per satu.
+
+Untuk kembali ke pengaturan bawaan, hentikan GTPS-GUARD, hapus `config.json`, `config.lastgood.json`, dan `config.state.json`, lalu jalankan lagi. Alamat dari perintah `whitelist add` ikut hilang.
 
 ## File config.state.json
 

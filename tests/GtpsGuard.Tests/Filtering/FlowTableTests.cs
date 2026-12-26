@@ -191,6 +191,38 @@ public class FlowTableTests
         for (var second = 0; second < 6; second++)
             Advance(1);
         Assert.False(IsReliable());
+        Assert.True(_flows.CanCount(_time.GetTimestamp()));
+    }
+
+    [Fact]
+    public void Slots_in_use_are_counted_per_server_port()
+    {
+        Connect(Player(1));
+        Reply(Player(2));
+        Reply(Player(3) with { GamePort = 17092 });
+        Assert.Equal((2, 1), (_flows.SlotsUsedOn(GamePort), _flows.HalfOpenOn(GamePort)));
+        Assert.Equal((1, 1), (_flows.SlotsUsedOn(17092), _flows.HalfOpenOn(17092)));
+
+        Advance(6);
+        Assert.Equal(1, _flows.SlotsUsedOn(GamePort));
+
+        Advance(30);
+        Assert.Equal(0, _flows.SlotsUsedOn(GamePort));
+        Assert.Equal(0, _flows.SlotsUsedOn(17092));
+    }
+
+    [Fact]
+    public void Counting_starts_after_three_seconds_of_watching()
+    {
+        _flows.StartWatching(_time.GetTimestamp());
+        Advance(2.9);
+        Assert.False(_flows.CanCount(_time.GetTimestamp()));
+
+        Advance(0.2);
+        Assert.True(_flows.CanCount(_time.GetTimestamp()));
+
+        _flows.StopWatching();
+        Assert.False(_flows.CanCount(_time.GetTimestamp()));
     }
 
     [Fact]

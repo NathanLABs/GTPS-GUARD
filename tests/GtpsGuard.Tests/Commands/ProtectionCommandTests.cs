@@ -95,7 +95,7 @@ public sealed class ProtectionCommandTests : IDisposable
         Assert.Contains("mode protect", Confirm());
 
         _modes.Switch(GuardMode.Protect);
-        Assert.Contains("restart", Confirm());
+        Assert.Contains("dijalankan ulang", Confirm());
         Assert.Null(_modes.ConfirmTimeLeft);
 
         Assert.Contains("sudah", Confirm());

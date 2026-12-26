@@ -43,7 +43,7 @@ internal sealed class WinDivertDriver : IPacketDriver
                 handle.Dispose();
                 throw new DriverException(
                     "WinDivert di folder ini bukan versi 2.2",
-                    "Ganti WinDivert.dll dan WinDivert64.sys dengan yang ada di paket rilis GTPS-GUARD");
+                    "Ambil lagi WinDivert.dll dan WinDivert64.sys versi 2.2.2, caranya ada di README");
             }
 
             if (!flags.HasFlag(PortFlags.SendOnly))
@@ -74,7 +74,7 @@ internal sealed class WinDivertDriver : IPacketDriver
     {
         2 or 3 => new(
             $"WinDivert.dll atau WinDivert64.sys tidak ada di {AppContext.BaseDirectory}",
-            "Salin kedua file itu dari paket rilis GTPS-GUARD ke folder .exe. Kalau hilang sendiri, periksa karantina antivirus"),
+            "Salin kedua file itu ke folder .exe, cara mendapatkannya ada di README. Kalau hilang sendiri, periksa karantina antivirus"),
         5 => new(
             "driver WinDivert butuh hak Administrator",
             "Klik kanan GTPS-GUARD.exe, lalu pilih Run as administrator"),
@@ -86,7 +86,7 @@ internal sealed class WinDivertDriver : IPacketDriver
             "Tutup program itu, atau restart server"),
         1058 => new(
             "layanan driver WinDivert dinonaktifkan di Windows",
-            "Jalankan perintah ini sebagai Administrator, lalu coba lagi: sc delete WinDivert"),
+            "Jalankan perintah ini sebagai Administrator, lalu coba lagi: sc.exe delete WinDivert"),
         1275 => new(
             "driver WinDivert diblokir Windows atau antivirus",
             "Periksa riwayat perlindungan di Windows Security atau antivirus Anda"),

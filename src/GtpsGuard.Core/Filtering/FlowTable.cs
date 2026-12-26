@@ -7,6 +7,7 @@ namespace GtpsGuard.Filtering;
 public sealed class FlowTable
 {
     private const double TimeToLearn = 10;
+    private const double TimeToCount = 3;
     private const double LongestLag = 0.25;
     private const double LongestWithoutSweep = 5;
     private const double LongestWithoutReply = 5;
@@ -20,6 +21,7 @@ public sealed class FlowTable
     private readonly ConcurrentDictionary<ClientAddress, AddressUsage> _usage;
     private readonly ConcurrentDictionary<ClientAddress, long> _regulars = new();
     private readonly int[] _halfOpen = new int[ushort.MaxValue + 1];
+    private readonly int[] _slots = new int[ushort.MaxValue + 1];
     private readonly Lock _lock = new();
     private readonly double _secondsPerTick;
     private readonly int _capacity;
@@ -55,14 +57,20 @@ public sealed class FlowTable
 
     public void NoteLag(TimeSpan lag) => Volatile.Write(ref _lagTicks, lag.Ticks);
 
-    public bool IsReliable(long now)
+    // yang gak dikenal di sini pasti bukan pemain
+    public bool IsReliable(long now) =>
+        IsWatchingWell(now, TimeToLearn) && SecondsBetween(Volatile.Read(ref _repliedAt), now) < LongestWithoutReply;
+
+    // jumlah slot yang kepakai bisa dipercaya, walau servernya lagi diam
+    public bool CanCount(long now) => IsWatchingWell(now, TimeToCount);
+
+    private bool IsWatchingWell(long now, double shortestTime)
     {
         var since = Volatile.Read(ref _watchingSince);
         return since != 0
             && !_isFull
-            && SecondsBetween(since, now) >= TimeToLearn
+            && SecondsBetween(since, now) >= shortestTime
             && SecondsBetween(Volatile.Read(ref _sweptAt), now) < LongestWithoutSweep
-            && SecondsBetween(Volatile.Read(ref _repliedAt), now) < LongestWithoutReply
             && Volatile.Read(ref _lagTicks) < LongestLag * TimeSpan.TicksPerSecond;
     }
 
@@ -71,6 +79,8 @@ public sealed class FlowTable
     public AddressUsage? UsageOf(ClientAddress address) => _usage.GetValueOrDefault(address.Network);
 
     public int HalfOpenOn(int gamePort) => Volatile.Read(ref _halfOpen[gamePort]);
+
+    public int SlotsUsedOn(int gamePort) => Volatile.Read(ref _slots[gamePort]);
 
     public bool IsRegular(ClientAddress address) => _regulars.ContainsKey(address.Network);
 
@@ -140,6 +150,7 @@ public sealed class FlowTable
             usage.Flows++;
             usage.Change(connections: 1, halfOpen: 1);
             Volatile.Write(ref _halfOpen[key.GamePort], _halfOpen[key.GamePort] + 1);
+            Volatile.Write(ref _slots[key.GamePort], _slots[key.GamePort] + 1);
 
             _flows[key] = new Flow(usage, sentAt, _secondsPerTick);
             Volatile.Write(ref _count, _count + 1);
@@ -165,8 +176,10 @@ public sealed class FlowTable
             return;
 
         var halfOpen = (to == FlowState.HalfOpen ? 1 : 0) - (from == FlowState.HalfOpen ? 1 : 0);
-        flow.Usage.Change(SlotsOf(to) - SlotsOf(from), halfOpen);
+        var slots = SlotsOf(to) - SlotsOf(from);
+        flow.Usage.Change(slots, halfOpen);
         Volatile.Write(ref _halfOpen[key.GamePort], _halfOpen[key.GamePort] + halfOpen);
+        Volatile.Write(ref _slots[key.GamePort], _slots[key.GamePort] + slots);
         flow.State = to;
 
         if (to != FlowState.Removed)

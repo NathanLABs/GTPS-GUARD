@@ -20,7 +20,8 @@ public sealed class ConfirmCommand(ModeController modes, Func<string> readFilter
         {
             ConfirmResult.Confirmed when modes.SaveProblem is not null =>
                 $"Dikonfirmasi, mode protect tetap menyala.{ModeCommand.SaveNote(modes)}",
-            ConfirmResult.Confirmed => "Dikonfirmasi. Mode protect tetap menyala, juga setelah restart.",
+            ConfirmResult.Confirmed =>
+                "Dikonfirmasi. Mode protect tetap menyala, dan dipakai lagi saat GTPS-GUARD dijalankan ulang.",
             ConfirmResult.AlreadyConfirmed => "Mode protect memang sudah dikonfirmasi.",
             _ => "Tidak ada yang perlu dikonfirmasi. Ketik mode protect untuk mulai memblokir."
         };

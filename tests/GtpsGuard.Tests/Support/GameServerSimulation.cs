@@ -19,11 +19,13 @@ internal sealed class GameServerSimulation
     private readonly PriorityQueue<Action, double> _events = new();
     private readonly Dictionary<FlowKey, bool> _slots = [];
     private readonly HashSet<FlowKey> _waitingForAnswer = [];
+    private readonly HashSet<FlowKey> _gone = [];
     private readonly byte[] _connect = Packets.Udp("10.0.0.1", 1, EnetPackets.Connect());
     private readonly byte[] _data = Packets.Udp("10.0.0.1", 1, EnetPackets.Data());
     private readonly bool _isProtected;
     private readonly int _slotCount;
     private double _now = 1;
+    private double _stalledUntil;
 
     public GameServerSimulation(int slots, bool isProtected = true)
     {
@@ -104,10 +106,26 @@ internal sealed class GameServerSimulation
         At(_now + after, Send);
     }
 
+    // alamat palsu yang niru jadwal kirim ulang enet
+    public void Imitate(FlowKey sender, double after = 0)
+    {
+        foreach (var resend in ResendTimes)
+            At(_now + after + resend, () => SendConnect(sender));
+    }
+
+    public void PlayerLeaves(FlowKey player)
+    {
+        _slots.Remove(player);
+        _gone.Add(player);
+    }
+
+    // misalnya server lagi nyimpan data
+    public void Stall(double seconds, double after = 0) => At(_now + after, () => _stalledUntil = _now + seconds);
+
     private void SendConnect(FlowKey sender)
     {
         if (Passes(_connect, sender))
-            At(_now + TimeToAnswer, () => AcceptConnect(sender));
+            At(Math.Max(_now + TimeToAnswer, _stalledUntil), () => AcceptConnect(sender));
     }
 
     private void AcceptConnect(FlowKey sender)
@@ -135,6 +153,12 @@ internal sealed class GameServerSimulation
 
     private void Reply(FlowKey receiver)
     {
+        if (_now < _stalledUntil)
+        {
+            At(_stalledUntil, () => Reply(receiver));
+            return;
+        }
+
         Flows.NoteReply(receiver, Ticks);
         if (_waitingForAnswer.Contains(receiver))
             At(_now + 2 * OneWay, () => SendData(receiver));
@@ -153,8 +177,16 @@ internal sealed class GameServerSimulation
 
         _slots[player] = true;
         Connected++;
-        Every(0.5, () => Flows.NoteReply(player, Ticks));
-        Every(0.1, () => SendData(player));
+        Every(0.5, () =>
+        {
+            if (_now >= _stalledUntil && !_gone.Contains(player))
+                Flows.NoteReply(player, Ticks);
+        });
+        Every(0.1, () =>
+        {
+            if (!_gone.Contains(player))
+                SendData(player);
+        });
     }
 
     private bool Passes(byte[] packet, FlowKey sender)

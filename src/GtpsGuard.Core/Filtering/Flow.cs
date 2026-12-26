@@ -78,6 +78,9 @@ public sealed class Flow
         ? _packets.TryTake(perSecond: 100, most: 200, now, _secondsPerTick)
         : _packets.TryTake(perSecond: 20, most: 40, now, _secondsPerTick);
 
+    // koneksi enet yang masih hidup disapa server tiap setengah detik
+    internal bool IsAlive(long now) => (now - RepliedAt) * _secondsPerTick < 2;
+
     public bool TryReconnect(long now) => IsProven && _reconnects.TryTake(perSecond: 0.2, most: 3, now, _secondsPerTick);
 
     // true = server ngobrol lebih banyak dari sekadar ngulang jawaban

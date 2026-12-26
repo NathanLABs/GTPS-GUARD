@@ -1,4 +1,5 @@
 using GtpsGuard.Configuration;
+using GtpsGuard.Filtering;
 using Microsoft.Extensions.Logging;
 
 namespace GtpsGuard.Monitoring;
@@ -6,8 +7,8 @@ namespace GtpsGuard.Monitoring;
 public sealed record MonitorSnapshot(TrafficRates Rates, bool IsUnderAttack);
 
 public sealed class TrafficMonitor(
-    ITrafficSource source, Func<GuardConfig> readConfig, Func<GuardMode> readMode, TimeProvider time,
-    ILogger<TrafficMonitor> logger)
+    ITrafficSource source, Func<GuardConfig> readConfig, Func<(GuardMode Mode, FilterState Filter)> readDefence,
+    TimeProvider time, ILogger<TrafficMonitor> logger)
 {
     private static readonly TimeSpan ShortestInterval = TimeSpan.FromMilliseconds(500);
 
@@ -63,9 +64,12 @@ public sealed class TrafficMonitor(
                 logger.LogWarning(
                     "Serangan terdeteksi: {Rate:F0} paket UDP per detik, batasnya {Limit}. {Reaction}",
                     started.PacketsPerSecond, limits.PacketsPerSecond,
-                    readMode() == GuardMode.Protect
-                        ? "Mode protect sedang menyaring"
-                        : "Mode monitor hanya mencatat, tidak ada yang diblokir");
+                    readDefence() switch
+                    {
+                        (GuardMode.Monitor, _) => "Mode monitor hanya mencatat, tidak ada yang diblokir",
+                        (_, FilterState.Blocking) => "Filter UDP sedang menyaring",
+                        _ => "Mode protect menyala, tapi filter UDP tidak jalan, jadi paket game tidak disaring"
+                    });
                 break;
 
             case AttackEvent.Ended ended:

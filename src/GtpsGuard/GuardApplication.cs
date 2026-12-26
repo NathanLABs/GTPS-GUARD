@@ -149,6 +149,8 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
             () => config.Current, File.GetLastWriteTimeUtc(config.FilePath), state, _time,
             s.GetRequiredService<ILogger<ModeController>>()))
         .AddSingleton<Func<GuardMode>>(s => () => s.GetRequiredService<ModeController>().Current)
+        .AddSingleton<Func<(GuardMode, FilterState)>>(s => () =>
+            (s.GetRequiredService<ModeController>().Current, s.GetRequiredService<UdpFilterHost>().Status.State))
         .AddSingleton<Func<bool>>(s => () => s.GetRequiredService<ModeController>().Current == GuardMode.Protect)
         .AddSingleton(s => new ProtectionChecks(
             config, s.GetRequiredService<IPacketDriver>(), s.GetRequiredService<IFirewall>(),
@@ -230,7 +232,7 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
         var filter = services.GetRequiredService<UdpFilterHost>();
         return filter.Status switch
         {
-            { State: FilterState.Failed } failed => $"filter UDP tidak jalan: {failed.Problem}. {failed.Solution}".TrimEnd(),
+            { State: FilterState.Failed } failed => $"filter UDP tidak jalan: {failed.Problem}. {failed.Solution}".TrimEnd(' ', '.'),
             { State: not FilterState.Blocking } when isStrict => "filter UDP masih disiapkan. Tunggu beberapa detik, lalu coba lagi",
             _ when isStrict && filter.Flows.Players is null => "balasan server game belum terbaca. Tunggu beberapa detik, lalu coba lagi",
             _ => ""

@@ -16,6 +16,7 @@ internal sealed class ProtectionService(
     private readonly TimeProvider _time = time;
     private readonly Lock _modeLock = new();
 
+    private GuardMode _summaryMode = modes.Current;
     private FilterCounts _countsAtSummary = FilterCounts.None;
     private long _sendFailuresAtSummary;
     private long _summaryAt = time.GetTimestamp();
@@ -43,8 +44,14 @@ internal sealed class ProtectionService(
         MeasureDropRate(now);
         ReportFilterError();
         ReportDelay(now);
-        if (_time.GetElapsedTime(_summaryAt, now) >= TimeSpan.FromMinutes(readConfig().Monitor.SummaryMinutes))
+
+        // ganti mode = ringkasan baru, biar "dibuang" sama "akan dibuang" gak kecampur
+        if (_summaryMode != modes.Current
+            || _time.GetElapsedTime(_summaryAt, now) >= TimeSpan.FromMinutes(readConfig().Monitor.SummaryMinutes))
+        {
             ReportSummary(now);
+            _summaryMode = modes.Current;
+        }
     }
 
     protected override async Task RunAsync(CancellationToken stopping)
@@ -120,7 +127,7 @@ internal sealed class ProtectionService(
             logger.LogInformation(
                 "Filter {Duration}: {Dropped} dari {Seen} paket game {Action} ({Reasons}), pemain {Players}",
                 duration, recent.Dropped, recent.Seen,
-                modes.Current == GuardMode.Protect ? "dibuang" : "akan dibuang kalau protect menyala",
+                _summaryMode == GuardMode.Protect ? "dibuang" : "akan dibuang kalau protect menyala",
                 recent.DropDetails, host.Flows.Players?.ToString() ?? "belum diketahui");
         }
 

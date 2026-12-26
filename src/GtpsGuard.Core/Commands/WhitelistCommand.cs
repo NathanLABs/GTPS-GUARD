@@ -12,7 +12,7 @@ public sealed class WhitelistCommand(StateStore state, AccessRules access, Func<
 
     public string Arguments => "[add|remove <ip>]";
 
-    public string Description => "alamat yang tidak pernah diblokir";
+    public string Description => "alamat yang bebas dari ban dan batas per IP";
 
     public string Execute(IReadOnlyList<string> arguments)
     {
@@ -44,7 +44,7 @@ public sealed class WhitelistCommand(StateStore state, AccessRules access, Func<
         if (state.Current.Whitelist.Count >= MostAddresses)
             return $"Whitelist sudah penuh, paling banyak {MostAddresses} alamat.";
 
-        return Save(s => s with { Whitelist = [.. s.Whitelist, target] }, $"{target} masuk whitelist dan tidak akan diblokir.");
+        return Save(s => s with { Whitelist = [.. s.Whitelist, target] }, $"{target} masuk whitelist. Ban, blacklist, dan batas per IP tidak berlaku untuknya.");
     }
 
     private string Remove(AddressRange target)
@@ -77,6 +77,6 @@ public sealed class WhitelistCommand(StateStore state, AccessRules access, Func<
 
         return lines.Count == 0
             ? "Whitelist kosong. Contoh: whitelist add 203.0.113.7"
-            : "Tidak pernah diblokir:" + string.Concat(lines.Select(line => $"{Environment.NewLine}  {line}"));
+            : "Bebas dari ban, blacklist, dan batas per IP:" + string.Concat(lines.Select(line => $"{Environment.NewLine}  {line}"));
     }
 }

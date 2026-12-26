@@ -159,6 +159,24 @@ public sealed class ProtectionServiceTests : IDisposable
     }
 
     [Fact]
+    public void Summary_never_mixes_two_modes()
+    {
+        for (var i = 0; i < 40; i++)
+            Send("203.0.113.7", [], isEnforcing: false);
+        Pass(55);
+        _modes.Switch(GuardMode.Protect);
+        Pass(1);
+        for (var i = 0; i < 3; i++)
+            Send("203.0.113.7", []);
+        Pass(61);
+
+        var messages = _logger.MessagesAt(LogLevel.Information).ToList();
+        Assert.Equal(2, messages.Count);
+        Assert.Contains("40 dari 40 paket game akan dibuang", messages[0]);
+        Assert.Contains("3 dari 3 paket game dibuang", messages[1]);
+    }
+
+    [Fact]
     public void Filter_that_cannot_keep_up_is_reported_but_not_every_second()
     {
         for (var i = 0; i < 5; i++)
@@ -180,6 +198,7 @@ public sealed class ProtectionServiceTests : IDisposable
     public void Summary_explains_what_was_dropped_and_why(GuardMode mode, string expected)
     {
         _modes.Switch(mode);
+        Pass(1);
         for (var i = 0; i < 30; i++)
             Send("203.0.113.7", []);
         Send("203.0.113.7", EnetPackets.Data());

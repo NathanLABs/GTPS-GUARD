@@ -10,7 +10,7 @@ Tool untuk membantu melindungi Growtopia Private Server (GTPS) dari DDoS, dibuat
 
 - Membuang paket game yang bukan dari pemain, terlalu cepat, atau ukurannya tidak wajar.
 - Melindungi slot server dari permintaan masuk palsu, supaya pemain asli tetap bisa login.
-- Memblokir alamat dengan `ban`, `blacklist`, dan `whitelist`, termasuk satu jaringan sekaligus.
+- Memblokir alamat dengan `ban` dan `blacklist`, termasuk satu jaringan sekaligus, dan mengecualikan alamat dengan `whitelist`.
 - Menampilkan jumlah pemain, paket per detik, bandwidth, dan alasan paket dibuang.
 - Mencatat kapan serangan dimulai, kapan selesai, dan setinggi apa puncaknya.
 
@@ -54,16 +54,18 @@ Beberapa antivirus menandai WinDivert sebagai berisiko, karena driver yang sama 
 ## Memasang di VPS
 
 1. Salin semua isi folder `publish` ke satu folder di VPS, misalnya `C:\GTPS-GUARD`. Isinya `GTPS-GUARD.exe`, `WinDivert.dll`, `WinDivert64.sys`, dan lisensi WinDivert.
-2. Klik kanan `GTPS-GUARD.exe`, lalu pilih **Run as administrator**.
-3. Ketik `selftest`. Yang bertanda GAGAL harus dibereskan dulu, dan solusinya ikut ditampilkan.
-4. Isi `slots` di `config.json` dengan jumlah koneksi maksimum server game Anda, simpan, lalu ketik `reload`.
-5. Biarkan berjalan di mode `monitor` selama beberapa hari. Lihat `status` atau log: berapa paket yang "akan dibuang kalau protect menyala", dan apa alasannya. Di hari biasa angkanya harus kecil.
+2. Nyalakan server game Anda, lalu klik kanan `GTPS-GUARD.exe` dan pilih **Run as administrator**.
+3. Buka `config.json`. Isi `udpPorts` dengan port UDP server game Anda dan `slots` dengan jumlah koneksi maksimumnya. Simpan, lalu ketik `reload` di jendela GTPS-GUARD.
+4. Ketik `selftest`. Yang bertanda GAGAL harus dibereskan dulu, dan solusinya ikut ditampilkan. Baris "Server game" harus LULUS; kalau tidak, port-nya salah dan tidak ada yang disaring.
+5. Biarkan berjalan di mode `monitor` selama beberapa hari. Lihat `status` atau log: berapa paket yang "akan dibuang kalau protect menyala", dan apa alasannya. Di hari biasa angkanya harus kecil, tetapi jumlah paket yang terlihat tidak boleh nol.
+
+GTPS-GUARD belum bisa menyala sendiri. Biarkan jendelanya terbuka, tinggalkan Remote Desktop dengan **Disconnect** (bukan Sign out), dan jalankan lagi setelah VPS restart.
 
 ## Menyalakan perlindungan
 
 Ketik `mode protect`, lalu minta beberapa pemain mencoba masuk dan bermain. Kalau lancar, ketik `confirm` dalam 5 menit.
 
-Tanpa `confirm`, mode kembali ke `monitor`. `confirm` juga ditolak kalau filternya belum jalan. Kalau sebelumnya ada minimal 10 pemain dan jumlahnya turun lebih dari separuh dalam 5 menit itu, mode juga kembali sendiri. Setelah disetujui, `protect` tetap dipakai setelah restart.
+Tanpa `confirm`, mode kembali ke `monitor`. `confirm` juga ditolak kalau filternya belum jalan. Kalau sebelumnya ada minimal 10 pemain dan jumlahnya turun lebih dari separuh dalam 5 menit itu, mode juga kembali sendiri. Setelah disetujui, `protect` dipakai lagi setiap kali GTPS-GUARD dijalankan.
 
 Kalau ada masalah, ketik `panic`. Filter berhenti membuang paket, semua aturan firewall buatan GTPS-GUARD dihapus, dan mode tetap `monitor` sampai Anda mengetik `mode protect` lagi.
 
@@ -81,7 +83,7 @@ Ketik di jendela GTPS-GUARD, lalu tekan Enter.
 | `ban 203.0.113.0/24 30` | Memblokir satu jaringan selama 30 menit |
 | `ban` | Daftar ban yang sedang berjalan |
 | `unban 203.0.113.7` | Mencabut ban |
-| `whitelist`, `whitelist add <ip>`, `whitelist remove <ip>` | Alamat yang tidak pernah diblokir |
+| `whitelist`, `whitelist add <ip>`, `whitelist remove <ip>` | Alamat yang bebas dari ban, blacklist, dan batas per IP |
 | `selftest` | Memeriksa apakah server siap dilindungi |
 | `reload` | Membaca ulang `config.json` |
 | `help` | Daftar perintah |
@@ -101,7 +103,7 @@ Setelah mengubah file itu, ketik `reload`. Kalau ada yang salah, pengaturan lama
 
 GTPS-GUARD hanya membuat aturan yang namanya diawali `GTPSGuard_`, hanya untuk port game dan web, dan hanya selama mode `protect`. Port Remote Desktop ditolak sejak config dibaca, jadi Anda tidak bisa terkunci dari VPS oleh tool ini.
 
-Aturan itu dihapus saat GTPS-GUARD berhenti. Kalau VPS mati mendadak, sisanya dihapus saat GTPS-GUARD dinyalakan lagi. Kalau GTPS-GUARD tidak akan dipakai lagi, hapus sisanya dengan menjalankan perintah ini sebagai Administrator:
+Aturan itu dihapus saat GTPS-GUARD berhenti. Kalau VPS mati mendadak, sisanya dihapus saat GTPS-GUARD dinyalakan lagi. Kalau GTPS-GUARD tidak akan dipakai lagi, tutup dulu programnya, lalu hapus sisanya dengan menjalankan perintah ini sebagai Administrator:
 
 ```powershell
 C:\GTPS-GUARD\GTPS-GUARD.exe --cleanup
@@ -125,8 +127,9 @@ Di jendela console bawaan Windows Server, teks tidak bisa disorot dengan mouse. 
 
 - Tool di dalam VPS tidak bisa menahan serangan yang sudah memenuhi jaringan VPS. Kalau jaringan Anda 1 Gbps dan serangannya 5 Gbps, paketnya sudah macet sebelum sampai ke Windows. Serangan sebesar itu harus ditahan penyedia VPS.
 - Web dan login belum dilindungi. Alamat yang diban memang tidak bisa membuka port web, tetapi banjir ke web belum dikenali.
-- Penyerang bisa memakai banyak alamat palsu yang mengulang permintaan masuk persis seperti game. Pemain yang sedang main dan alamat yang sudah pernah main tetap aman, tetapi pemain dari alamat baru sulit masuk selama serangan itu. Dalam simulasi server 128 slot, hanya 3 sampai 6 dari 20 pemain baru yang berhasil, dan 20 dari 20 pemain lama. Tanpa GTPS-GUARD tidak ada yang berhasil.
-- Alamat pemain lama hanya diingat selama GTPS-GUARD menyala.
+- Penyerang bisa memakai alamat palsu yang mengulang permintaan masuk persis seperti game. Kalau jumlahnya lebih banyak dari slot yang kosong, sebagian besar pemain dari alamat baru gagal masuk selama serangan itu, dengan atau tanpa GTPS-GUARD. Pemain yang sedang main dan alamat yang sudah pernah main tetap aman. Dalam simulasi 12 pola serangan pada server 128 slot, minimal 19 dari 20 pemain lama selalu berhasil masuk.
+- Seperdelapan slot terakhir disimpan untuk pemain lama selama serangan. Jadi kalau server Anda hampir penuh, pemain baru bisa lebih sulit masuk daripada tanpa GTPS-GUARD.
+- Alamat pemain lama hanya diingat selama GTPS-GUARD menyala, dan dilupakan setelah 7 hari tidak main.
 - Driver WinDivert mungkin ditolak di VPS yang mengaktifkan Secure Boot. `selftest` akan memberi tahu. Dalam keadaan itu, isi `udpFilter.enabled` dengan `false`; yang tersisa hanya `ban` dan `blacklist`.
 - Filter, aturan firewall, dan `.exe`-nya diuji otomatis di Windows Server 2022 milik GitHub, memakai server game tiruan. Belum pernah dicoba dengan server GTPS dan pemain sungguhan, dan belum pernah di Windows Server 2019.
 
