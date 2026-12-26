@@ -7,7 +7,9 @@ namespace GtpsGuard.Logging;
 public static class LogLine
 {
     private const int MaxMessageLength = 2_000;
+    private const int MaxErrorLength = 10_000;
     private const string ErrorLinePrefix = "    | ";
+    private const string CutMark = "... (dipotong)";
 
     public static string ForFile(LogEntry entry)
     {
@@ -20,7 +22,13 @@ public static class LogLine
 
         var text = new StringBuilder(line);
         foreach (var errorLine in entry.Error.ToString().Split('\n'))
-            text.AppendLine().Append(ErrorLinePrefix).Append(Clean(errorLine.TrimEnd('\r')));
+        {
+            text.AppendLine().Append(ErrorLinePrefix);
+            if (text.Length > MaxErrorLength)
+                return text.Append(CutMark).ToString();
+
+            text.Append(Clean(errorLine.TrimEnd('\r')));
+        }
 
         return text.ToString();
     }
@@ -62,7 +70,7 @@ public static class LogLine
             };
         }
 
-        return isTooLong ? result.Append("... (dipotong)").ToString() : result.ToString();
+        return isTooLong ? result.Append(CutMark).ToString() : result.ToString();
     }
 
     private static bool IsUnsafe(char character) => char.GetUnicodeCategory(character)

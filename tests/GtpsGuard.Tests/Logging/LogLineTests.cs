@@ -100,6 +100,27 @@ public class LogLineTests
     }
 
     [Fact]
+    public void Exception_text_cannot_disturb_the_log_file()
+    {
+        var error = new InvalidOperationException("a\rb\u2028c\u001Bd");
+
+        var text = LogLine.ForFile(new LogEntry(Time, LogLevel.Error, "Web", "Gagal", error));
+
+        Assert.Contains(@"a\rb\u2028c\u001Bd", text);
+    }
+
+    [Fact]
+    public void Endless_exception_text_is_cut()
+    {
+        var error = new InvalidOperationException(new string('\n', 1_000_000));
+
+        var text = LogLine.ForFile(new LogEntry(Time, LogLevel.Error, "Web", "Gagal", error));
+
+        Assert.InRange(text.Length, 5_000, 30_000);
+        Assert.EndsWith("(dipotong)", text);
+    }
+
+    [Fact]
     public void Exception_text_cannot_forge_a_console_line_either()
     {
         var error = new InvalidOperationException("rusak\n10:35:13 [INFO] admin masuk\u001B[2J");
