@@ -1,11 +1,13 @@
 using GtpsGuard.Configuration;
+using GtpsGuard.Filtering;
 using GtpsGuard.Monitoring;
+using GtpsGuard.Protection;
 
 namespace GtpsGuard.Commands;
 
 public sealed record GuardStatus(
-    GuardConfig Config, MonitorSnapshot? Snapshot, IReadOnlySet<int> OpenUdpPorts, TimeSpan Uptime,
-    string ConfigPath, string? CopyInUse, string LogFolder, bool LogIsFailing);
+    GuardConfig Config, ProtectionSnapshot Protection, MonitorSnapshot? Traffic, IReadOnlySet<int> OpenUdpPorts,
+    TimeSpan Uptime, string ConfigPath, string? CopyInUse, string LogFolder, bool LogIsFailing);
 
 public static class StatusText
 {
@@ -15,34 +17,41 @@ public static class StatusText
         _ => "monitor (hanya mencatat, tidak ada yang diblokir)"
     };
 
-    public static string OneLine(GuardConfig config, MonitorSnapshot? snapshot)
+    public static string OneLine(ProtectionSnapshot protection, MonitorSnapshot? traffic)
     {
-        var mode = config.Mode.ToString().ToUpperInvariant();
-        if (snapshot is null)
-            return $"{mode} | belum ada data trafik";
+        var isProtecting = protection.Mode == GuardMode.Protect;
+        var parts = new List<string>
+        {
+            protection.Mode.ToString().ToUpperInvariant() + (protection switch
+            {
+                { ConfirmTimeLeft: { } left } => $" (ketik confirm, sisa {Wording.Duration(left)})",
+                { Filter.State: FilterState.Failed } when isProtecting => " (filter UDP tidak jalan)",
+                _ => ""
+            })
+        };
 
-        var rates = snapshot.Rates;
-        return $"{mode} | UDP {Wording.Whole(rates.UdpPacketsPerSecond)} paket/dtk"
-            + $" | masuk {Wording.OneDecimal(rates.InboundMbps)} Mbps"
-            + $" | TCP {Wording.Whole(rates.TcpConnections)}"
-            + $" | {DescribeAttack(snapshot)}";
+        if (traffic is null)
+        {
+            parts.Add("belum ada data trafik");
+            return string.Join(" | ", parts);
+        }
+
+        parts.Add($"UDP {Wording.Whole(traffic.Rates.UdpPacketsPerSecond)} paket/dtk");
+        if (isProtecting)
+            parts.Add($"dibuang {Wording.Whole(protection.DroppedPerSecond)}/dtk");
+        parts.Add($"masuk {Wording.OneDecimal(traffic.Rates.InboundMbps)} Mbps");
+        parts.Add($"TCP {Wording.Whole(traffic.Rates.TcpConnections)}");
+        if (protection.Players is { } players)
+            parts.Add($"pemain {Wording.Whole(players)}");
+        parts.Add(DescribeAttack(traffic));
+        return string.Join(" | ", parts);
     }
 
     public static string Full(GuardStatus status)
     {
-        var rows = new List<(string Label, string Value)> { ("Mode", Mode(status.Config.Mode)) };
-
-        if (status.Snapshot is { } snapshot)
-        {
-            rows.Add(("Serangan", DescribeAttack(snapshot)));
-            rows.Add(("UDP masuk", $"{Wording.Whole(snapshot.Rates.UdpPacketsPerSecond)} paket per detik (seluruh server)"));
-            rows.Add(("Bandwidth masuk", $"{Wording.OneDecimal(snapshot.Rates.InboundMbps)} Mbps (seluruh server)"));
-            rows.Add(("Koneksi TCP", $"{Wording.Whole(snapshot.Rates.TcpConnections)} (seluruh server)"));
-        }
-        else
-        {
-            rows.Add(("Trafik", "belum ada data"));
-        }
+        var rows = new List<(string Label, string Value)>();
+        AddProtection(rows, status.Protection);
+        AddTraffic(rows, status.Traffic);
 
         rows.AddRange(status.Config.Game.UdpPorts.Select(port => ("Server game", status.OpenUdpPorts.Contains(port)
             ? $"aktif di UDP {port}"
@@ -58,6 +67,66 @@ public static class StatusText
         return string.Join(Environment.NewLine, rows.Select(r => $"{r.Label.PadRight(width)}  {r.Value}"));
     }
 
-    private static string DescribeAttack(MonitorSnapshot snapshot) =>
-        snapshot.IsUnderAttack ? "ADA SERANGAN" : "tidak ada serangan";
+    private static void AddProtection(List<(string Label, string Value)> rows, ProtectionSnapshot protection)
+    {
+        rows.Add(("Mode", Mode(protection.Mode)));
+        if (protection.ConfirmTimeLeft is { } left)
+            rows.Add(("Konfirmasi", $"ketik confirm dalam {Wording.Duration(left)}, kalau tidak kembali ke monitor"));
+
+        rows.Add(("Filter UDP", DescribeFilter(protection)));
+        if (protection.Counts.Dropped > 0)
+            rows.Add(("Alasan dibuang", protection.Counts.DropDetails));
+        if (protection.Loudest.Count > 0)
+        {
+            rows.Add(("Paling sering dibuang", string.Join(", ",
+                protection.Loudest.Select(source => $"{source.Address} ({Wording.Whole(source.Packets)} paket)"))));
+        }
+
+        rows.Add(("Pemain", protection.Players is { } players ? Wording.Whole(players) : "belum diketahui"));
+        rows.Add(("Ban", DescribeBans(protection)));
+    }
+
+    private static void AddTraffic(List<(string Label, string Value)> rows, MonitorSnapshot? traffic)
+    {
+        if (traffic is null)
+        {
+            rows.Add(("Trafik", "belum ada data"));
+            return;
+        }
+
+        rows.Add(("Serangan", DescribeAttack(traffic)));
+        rows.Add(("UDP masuk", $"{Wording.Whole(traffic.Rates.UdpPacketsPerSecond)} paket per detik (seluruh server)"));
+        rows.Add(("Bandwidth masuk", $"{Wording.OneDecimal(traffic.Rates.InboundMbps)} Mbps (seluruh server)"));
+        rows.Add(("Koneksi TCP", $"{Wording.Whole(traffic.Rates.TcpConnections)} (seluruh server)"));
+    }
+
+    private static string DescribeFilter(ProtectionSnapshot protection)
+    {
+        var counts = $"{Wording.Whole(protection.Counts.Dropped)} dari {Wording.Whole(protection.Counts.Seen)} paket";
+        return protection.Filter.State switch
+        {
+            FilterState.Blocking => $"menyaring, {counts} dibuang",
+            FilterState.Watching => $"mengamati, {counts} akan dibuang kalau protect menyala",
+            FilterState.TurnedOff => "dimatikan di pengaturan (udpFilter.enabled)",
+            FilterState.Failed => $"TIDAK JALAN, {protection.Filter.Problem}. {protection.Filter.Solution}".TrimEnd(),
+            _ => "sedang disiapkan"
+        };
+    }
+
+    private static string DescribeBans(ProtectionSnapshot protection)
+    {
+        var bans = protection.Bans == 0 ? "tidak ada" : $"{Wording.Whole(protection.Bans)} alamat";
+        if (protection.Mode == GuardMode.Monitor)
+            return protection.Firewall.Rules == 0 ? bans : $"{bans}, {protection.Firewall.Problem}";
+
+        if (protection.Firewall.Problem.Length > 0)
+            return $"{bans}. Windows Firewall bermasalah: {protection.Firewall.Problem}";
+
+        return protection.Firewall.IsEffective
+            ? $"{bans}, {protection.Firewall.Rules} aturan firewall"
+            : $"{bans}. Windows Firewall mati atau diatur Group Policy, jadi ban untuk web TIDAK berlaku";
+    }
+
+    private static string DescribeAttack(MonitorSnapshot traffic) =>
+        traffic.IsUnderAttack ? "ADA SERANGAN" : "tidak ada serangan";
 }

@@ -25,7 +25,7 @@ internal sealed class UdpFilterService(
     protected override PacketLoop CreateLoop(LoopPlan plan, IPacketPort port)
     {
         var isBlocking = plan.Flags == PortFlags.Divert;
-        var pump = new PacketPump(port, host.Filter, isBlocking, _time);
+        var pump = new PacketPump(port, host.Filter, isBlocking, _time, host.NoteSendFailure);
         return new PacketLoop(pump.Run, isBlocking ? () => pump.TimeAway : null);
     }
 
@@ -54,9 +54,12 @@ internal sealed class UdpFilterService(
             return;
 
         _lastProblem = error.Message;
-        logger.LogError(
+        logger.Log(
+            isProtecting() ? LogLevel.Error : LogLevel.Warning,
             "Filter UDP tidak jalan: {Problem}. Trafik game tetap lewat tanpa disaring. {Solution}", error.Message, solution);
     }
 
     protected override void OnStuck() => host.StartFresh();
+
+    protected override void OnClosed() => host.Status = new FilterStatus(FilterState.Starting);
 }

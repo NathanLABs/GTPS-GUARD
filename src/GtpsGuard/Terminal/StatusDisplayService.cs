@@ -2,13 +2,15 @@ using GtpsGuard.Commands;
 using GtpsGuard.Configuration;
 using GtpsGuard.Hosting;
 using GtpsGuard.Monitoring;
+using GtpsGuard.Protection;
 using Microsoft.Extensions.Logging;
 
 namespace GtpsGuard.Terminal;
 
 internal sealed class StatusDisplayService(
-    Func<GuardConfig> readConfig, Func<MonitorSnapshot?> readSnapshot, Action<string> setTitle, Action<string> writeLine,
-    TimeProvider time, ILogger<StatusDisplayService> logger) : SupervisedService(time, logger)
+    Func<GuardConfig> readConfig, Func<ProtectionSnapshot> readProtection, Func<MonitorSnapshot?> readTraffic,
+    Action<string> setTitle, Action<string> writeLine, TimeProvider time, ILogger<StatusDisplayService> logger)
+    : SupervisedService(time, logger)
 {
     private readonly TimeProvider _time = time;
 
@@ -19,11 +21,10 @@ internal sealed class StatusDisplayService(
 
         while (await timer.WaitForNextTickAsync(stopping))
         {
-            var config = readConfig();
-            var status = StatusText.OneLine(config, readSnapshot());
+            var status = StatusText.OneLine(readProtection(), readTraffic());
             setTitle($"GTPS-GUARD | {status}");
 
-            var pause = config.Monitor.StatusEverySeconds;
+            var pause = readConfig().Monitor.StatusEverySeconds;
             if (pause == 0 || ++secondsSinceLine < pause)
                 continue;
 

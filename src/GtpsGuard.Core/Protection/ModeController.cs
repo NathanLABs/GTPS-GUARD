@@ -76,6 +76,12 @@ public sealed class ModeController
         if (mode != modeBefore)
             Switch(mode);
 
+        CheckLimits();
+    }
+
+    // batas yang belum pernah dikonfirmasi harus dicoba dulu
+    public void CheckLimits()
+    {
         lock (_lock)
             AskIfNotConfirmed();
     }

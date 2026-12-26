@@ -1,5 +1,7 @@
+using GtpsGuard.Bans;
 using GtpsGuard.Commands;
 using GtpsGuard.Configuration;
+using GtpsGuard.Protection;
 using GtpsGuard.Tests.Support;
 using Microsoft.Extensions.Logging;
 
@@ -12,11 +14,17 @@ public sealed class BuiltInCommandTests : IDisposable
     private readonly TempFolder _folder = new();
     private readonly ListLogger<ReloadCommand> _reloadLogger = new();
     private readonly ConfigStore _config;
+    private readonly ModeController _modes;
+    private readonly AccessRules _access;
+    private readonly List<CheckResult> _checks = [];
 
     public BuiltInCommandTests()
     {
         WriteConfig("""{ "monitor": { "summaryMinutes": 7 } }""");
         _config = ConfigStore.Open(_folder.PathOf(FileName), () => new HashSet<int> { 3389 }).Store!;
+        var state = StateStore.Open(_folder.PathOf("state.json"), out _);
+        _modes = new ModeController(() => _config.Current, state, TimeProvider.System, new ListLogger<ModeController>());
+        _access = new AccessRules(() => _config.Current, state, new BanList(() => _config.Current.Ban, TimeProvider.System));
     }
 
     public void Dispose() => _folder.Dispose();
@@ -48,18 +56,51 @@ public sealed class BuiltInCommandTests : IDisposable
     }
 
     [Fact]
-    public void Mode_shows_the_current_mode()
+    public void Reload_follows_a_changed_mode_and_asks_for_a_confirmation()
     {
-        Assert.Contains("monitor", new ModeCommand(_config).Execute([]));
+        WriteConfig("""{ "mode": "protect" }""");
+        Assert.Contains("confirm", Reload());
+        Assert.Equal(GuardMode.Protect, _modes.Current.Mode);
+
+        WriteConfig("""{ "mode": "monitor" }""");
+        Reload();
+        Assert.Equal(GuardMode.Monitor, _modes.Current.Mode);
     }
 
     [Fact]
-    public void Mode_protect_is_refused_with_the_reason()
+    public void Reload_refuses_protect_for_the_same_reasons_as_the_command()
     {
-        var answer = new ModeCommand(_config).Execute(["protect"]);
+        _checks.Add(new("Driver", CheckOutcome.Failed, "file tidak ada", "salin filenya", IsRequired: true));
+        WriteConfig("""{ "mode": "protect", "monitor": { "summaryMinutes": 9 } }""");
 
-        Assert.Contains("belum tersedia", answer);
-        Assert.Equal(GuardMode.Monitor, _config.Current.Mode);
+        var answer = Reload();
+
+        Assert.Contains("file tidak ada", answer);
+        Assert.Equal(GuardMode.Monitor, _modes.Current.Mode);
+        Assert.Equal(9, _config.Current.Monitor.SummaryMinutes);
+    }
+
+    [Fact]
+    public void Reload_with_other_limits_asks_for_a_new_confirmation()
+    {
+        _modes.Switch(GuardMode.Protect);
+        _modes.Confirm();
+        Assert.DoesNotContain("confirm", Reload());
+
+        WriteConfig("""{ "udpFilter": { "packetsPerSecondPerIp": 100 } }""");
+
+        Assert.Contains("confirm", Reload());
+        Assert.NotNull(_modes.ConfirmTimeLeft);
+    }
+
+    [Fact]
+    public void Reloaded_blacklist_applies_at_once()
+    {
+        WriteConfig("""{ "access": { "blacklist": ["203.0.113.0/24"] } }""");
+
+        Reload();
+
+        Assert.Equal("203.0.113.0/24", Assert.Single(_access.Current.Blocked.Ranges).ToString());
     }
 
     [Fact]
@@ -72,7 +113,8 @@ public sealed class BuiltInCommandTests : IDisposable
         Assert.Equal(1, stopped);
     }
 
-    private string Reload() => new ReloadCommand(_config, _reloadLogger).Execute([]);
+    private string Reload() =>
+        new ReloadCommand(_config, _modes, new ProtectGate(_modes, () => _checks), _access, _reloadLogger).Execute([]);
 
     private void WriteConfig(string json) => File.WriteAllText(_folder.PathOf(FileName), json);
 }

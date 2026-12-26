@@ -1,8 +1,13 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
+using GtpsGuard.Bans;
 using GtpsGuard.Commands;
 using GtpsGuard.Configuration;
+using GtpsGuard.Filtering;
+using GtpsGuard.Firewall;
 using GtpsGuard.Logging;
 using GtpsGuard.Monitoring;
+using GtpsGuard.Protection;
 using GtpsGuard.Terminal;
 using GtpsGuard.Windows;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,11 +16,11 @@ using Microsoft.Extensions.Logging;
 
 namespace GtpsGuard;
 
-internal sealed class GuardApplication(ConfigStore config, ConsoleSession console)
+internal sealed class GuardApplication(ConfigStore config, StateStore state, ConsoleSession console)
 {
     // windows cuma ngasih ~5 detik pas jendela ditutup
     private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(4);
-    private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(3);
 
     private readonly TimeProvider _time = TimeProvider.System;
     private readonly long _startedAt = TimeProvider.System.GetTimestamp();
@@ -49,7 +54,7 @@ internal sealed class GuardApplication(ConfigStore config, ConsoleSession consol
 
         try
         {
-            Announce(startup, logger);
+            Announce(startup, host.Services.GetRequiredService<ModeController>(), logger);
             await host.RunAsync();
             logger.LogInformation("GTPS-GUARD berhenti");
         }
@@ -66,7 +71,7 @@ internal sealed class GuardApplication(ConfigStore config, ConsoleSession consol
         }
     }
 
-    private void Announce(ConfigStartup startup, ILogger logger)
+    private void Announce(ConfigStartup startup, ModeController modes, ILogger logger)
     {
         logger.LogInformation(
             "GTPS-GUARD {Version} mulai di {Windows} dengan {Runtime}",
@@ -93,8 +98,18 @@ internal sealed class GuardApplication(ConfigStore config, ConsoleSession consol
         foreach (var problem in startup.Problems)
             logger.LogWarning("Pengaturan perlu diperiksa: {Problem}", problem);
 
-        logger.LogInformation(
-            "Mode {Mode}. Ketik help untuk melihat daftar perintah", StatusText.Mode(config.Current.Mode));
+        var mode = modes.Current.Mode;
+        logger.LogInformation("Mode {Mode}. Ketik help untuk melihat daftar perintah", StatusText.Mode(mode));
+
+        if (mode != config.Current.Mode)
+            logger.LogInformation("Mode itu pilihan terakhir lewat perintah, bukan dari {Path}", config.FilePath);
+
+        if (modes.ConfirmTimeLeft is { } left)
+        {
+            logger.LogWarning(
+                "Mode protect belum dikonfirmasi. Ketik confirm dalam {Left}, kalau tidak mode kembali ke monitor",
+                Wording.Duration(left));
+        }
     }
 
     private IHost BuildHost(BackgroundLineWriter file, BackgroundLineWriter screen)
@@ -108,41 +123,103 @@ internal sealed class GuardApplication(ConfigStore config, ConsoleSession consol
             .AddProvider(new LineLoggerProvider(screen, LogLine.ForConsole, () => config.Current.Logging.Level, _time));
 
         builder.Services
-            .Configure<HostOptions>(options => options.ShutdownTimeout = ShutdownTimeout)
+            .Configure<HostOptions>(options =>
+            {
+                options.ShutdownTimeout = ShutdownTimeout;
+                options.ServicesStopConcurrently = true;
+            })
             .AddSingleton(_time)
-            .AddSingleton<Func<GuardConfig>>(() => config.Current)
-            .AddSingleton<ITrafficSource, WindowsTrafficSource>()
-            .AddSingleton<TrafficMonitor>()
-            .AddHostedService<MonitorService>()
-            .AddHostedService(services => new StatusDisplayService(
-                () => config.Current,
-                () => services.GetRequiredService<TrafficMonitor>().Latest,
-                console.SetTitle,
-                line => screen.Post(line),
-                _time,
-                services.GetRequiredService<ILogger<StatusDisplayService>>()));
+            .AddSingleton(config)
+            .AddSingleton(state)
+            .AddSingleton<Func<GuardConfig>>(() => config.Current);
 
-        builder.Services
-            .AddSingleton<IGuardCommand>(services => new StatusCommand(
-                () => ReadStatus(services.GetRequiredService<TrafficMonitor>(), file)))
-            .AddSingleton<IGuardCommand>(new ModeCommand(config))
-            .AddSingleton<IGuardCommand>(services => new ReloadCommand(
-                config, services.GetRequiredService<ILogger<ReloadCommand>>()))
-            .AddSingleton<IGuardCommand>(services => new ExitCommand(
-                services.GetRequiredService<IHostApplicationLifetime>().StopApplication))
-            .AddSingleton<CommandDispatcher>()
-            .AddHostedService(services => new ConsoleInputService(
-                services.GetRequiredService<CommandDispatcher>(),
-                Console.In.ReadLine,
-                isKeyboard: !Console.IsInputRedirected,
-                line => screen.Post(line, important: true),
-                services.GetRequiredService<ILogger<ConsoleInputService>>()));
-
+        AddProtection(builder.Services);
+        AddMonitoring(builder.Services, screen);
+        AddCommands(builder.Services, file, screen);
         return builder.Build();
     }
 
-    private GuardStatus ReadStatus(TrafficMonitor monitor, BackgroundLineWriter file) => new(
-        config.Current, monitor.Latest, OpenUdpPorts.Read(), _time.GetElapsedTime(_startedAt),
+    private void AddProtection(IServiceCollection services) => services
+        .AddSingleton<UdpFilterHost>()
+        .AddSingleton<IPacketDriver, WinDivertDriver>()
+        .AddSingleton<IFirewall, WindowsFirewall>()
+        .AddSingleton(new BanList(() => config.Current.Ban, _time))
+        .AddSingleton<AccessRules>()
+        .AddSingleton<ModeController>()
+        .AddSingleton<Func<GuardMode>>(s => () => s.GetRequiredService<ModeController>().Current.Mode)
+        .AddSingleton<Func<bool>>(s => () => s.GetRequiredService<ModeController>().Current.Mode == GuardMode.Protect)
+        .AddSingleton(s => new ProtectionChecks(
+            config, s.GetRequiredService<IPacketDriver>(), s.GetRequiredService<IFirewall>(),
+            () => Environment.IsPrivilegedProcess, OpenUdpPorts.Read, RdpPorts.Read))
+        .AddSingleton(s => new ProtectGate(
+            s.GetRequiredService<ModeController>(), s.GetRequiredService<ProtectionChecks>().Run))
+        .AddSingleton(s => new FirewallService(
+            s.GetRequiredService<IFirewall>(), s.GetRequiredService<AccessRules>(), () => config.Current,
+            s.GetRequiredService<Func<bool>>(), RdpPorts.Read, _time, s.GetRequiredService<ILogger<FirewallService>>()))
+        .AddSingleton(s => new ProtectionService(
+            s.GetRequiredService<UdpFilterHost>(), s.GetRequiredService<AccessRules>(),
+            s.GetRequiredService<ModeController>(), s.GetRequiredService<BanList>(),
+            () => s.GetRequiredService<FirewallService>().Status, () => config.Current, _time,
+            s.GetRequiredService<ILogger<ProtectionService>>()))
+        .AddHostedService(s => s.GetRequiredService<ProtectionService>())
+        .AddHostedService(s => s.GetRequiredService<FirewallService>())
+        .AddHostedService(s => new ReplyWatchService(
+            s.GetRequiredService<IPacketDriver>(), s.GetRequiredService<UdpFilterHost>(), () => config.Current, _time,
+            s.GetRequiredService<ILogger<ReplyWatchService>>()))
+        .AddHostedService(s => new UdpFilterService(
+            s.GetRequiredService<IPacketDriver>(), s.GetRequiredService<UdpFilterHost>(), () => config.Current,
+            s.GetRequiredService<Func<bool>>(), kill: Process.GetCurrentProcess().Kill, _time,
+            s.GetRequiredService<ILogger<UdpFilterService>>()));
+
+    private void AddMonitoring(IServiceCollection services, BackgroundLineWriter screen) => services
+        .AddSingleton<WindowsTrafficSource>()
+        .AddSingleton<ITrafficSource>(s => new FilterAwareTrafficSource(
+            s.GetRequiredService<WindowsTrafficSource>(), s.GetRequiredService<UdpFilterHost>()))
+        .AddSingleton<TrafficMonitor>()
+        .AddHostedService<MonitorService>()
+        .AddHostedService(s => new StatusDisplayService(
+            () => config.Current,
+            s.GetRequiredService<ProtectionService>().ReadSnapshot,
+            () => s.GetRequiredService<TrafficMonitor>().Latest,
+            console.SetTitle,
+            line => screen.Post(line),
+            _time,
+            s.GetRequiredService<ILogger<StatusDisplayService>>()));
+
+    private void AddCommands(IServiceCollection services, BackgroundLineWriter file, BackgroundLineWriter screen) => services
+        .AddSingleton<IGuardCommand>(s => new StatusCommand(() => ReadStatus(s, file)))
+        .AddSingleton<IGuardCommand, ModeCommand>()
+        .AddSingleton<IGuardCommand, ConfirmCommand>()
+        .AddSingleton<IGuardCommand>(s => new PanicCommand(
+            s.GetRequiredService<ModeController>(), s.GetRequiredService<BanList>(), () => DescribeBlocking(s)))
+        .AddSingleton<IGuardCommand, BanCommand>()
+        .AddSingleton<IGuardCommand, UnbanCommand>()
+        .AddSingleton<IGuardCommand, WhitelistCommand>()
+        .AddSingleton<IGuardCommand>(s => new SelftestCommand(s.GetRequiredService<ProtectionChecks>().Run))
+        .AddSingleton<IGuardCommand, ReloadCommand>()
+        .AddSingleton<IGuardCommand>(s => new ExitCommand(
+            s.GetRequiredService<IHostApplicationLifetime>().StopApplication))
+        .AddSingleton<CommandDispatcher>()
+        .AddHostedService(s => new ConsoleInputService(
+            s.GetRequiredService<CommandDispatcher>(),
+            Console.In.ReadLine,
+            isKeyboard: !Console.IsInputRedirected,
+            line => screen.Post(line, important: true),
+            s.GetRequiredService<ILogger<ConsoleInputService>>()));
+
+    private static IReadOnlyList<string> DescribeBlocking(IServiceProvider services)
+    {
+        var left = new List<string>();
+        if (services.GetRequiredService<UdpFilterHost>().Status.State == FilterState.Blocking)
+            left.Add("filter UDP masih menyaring");
+        if (services.GetRequiredService<FirewallService>().Status.Rules is var rules and > 0)
+            left.Add($"{rules} aturan firewall belum terhapus");
+        return left;
+    }
+
+    private GuardStatus ReadStatus(IServiceProvider services, BackgroundLineWriter file) => new(
+        config.Current, services.GetRequiredService<ProtectionService>().ReadSnapshot(),
+        services.GetRequiredService<TrafficMonitor>().Latest, OpenUdpPorts.Read(), _time.GetElapsedTime(_startedAt),
         config.FilePath, config.UsesLastGoodCopy ? config.LastGoodName : null, config.LogFile.Folder, file.IsFailing);
 
     private LogEntry NewEntry(LogLevel level, string message, Exception? error = null) =>

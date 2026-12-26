@@ -1,0 +1,123 @@
+using GtpsGuard.Bans;
+using GtpsGuard.Configuration;
+using GtpsGuard.Filtering;
+using GtpsGuard.Firewall;
+using GtpsGuard.Net;
+using GtpsGuard.Protection;
+using GtpsGuard.Tests.Support;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
+
+namespace GtpsGuard.Tests.App;
+
+public sealed class ProtectionServiceTests : IDisposable
+{
+    private readonly TempFolder _folder = new();
+    private readonly FakeTimeProvider _time = new();
+    private readonly ListLogger<ProtectionService> _logger = new();
+    private readonly UdpFilterHost _host;
+    private readonly BanList _bans;
+    private readonly ModeController _modes;
+    private readonly ProtectionService _service;
+
+    private GuardConfig _config = new() { Monitor = new MonitorConfig { SummaryMinutes = 1 } };
+
+    public ProtectionServiceTests()
+    {
+        var state = StateStore.Open(_folder.PathOf("state.json"), out _);
+        _host = new UdpFilterHost(_time);
+        _bans = new BanList(() => _config.Ban, _time);
+        _modes = new ModeController(() => _config, state, _time, new ListLogger<ModeController>());
+        _service = new ProtectionService(
+            _host, new AccessRules(() => _config, state, _bans), _modes, _bans,
+            () => new FirewallStatus(0, IsEffective: true), () => _config, _time, _logger);
+    }
+
+    public void Dispose()
+    {
+        _service.Dispose();
+        _folder.Dispose();
+    }
+
+    [Fact]
+    public void New_ban_reaches_the_filter_within_a_second_and_leaves_it_again()
+    {
+        Assert.True(AddressRange.TryParse("203.0.113.7", out var target, out _));
+        _bans.Add(target, "coba");
+        Pass(1);
+        Assert.Equal(Verdict.Blocked, Send("203.0.113.7", EnetPackets.Connect()));
+
+        Pass(601);
+
+        Assert.Equal(Verdict.Newcomer, Send("203.0.113.7", EnetPackets.Connect()));
+    }
+
+    [Fact]
+    public void Reloaded_limits_reach_the_filter()
+    {
+        _config = _config with { UdpFilter = new UdpFilterConfig { PacketsPerSecondPerIp = 123 } };
+
+        Pass(1);
+
+        Assert.Equal(123, _host.Filter.Rules.Limits.PacketsPerSecond);
+    }
+
+    [Fact]
+    public void Unconfirmed_protect_ends_by_itself()
+    {
+        _modes.Switch(GuardMode.Protect);
+
+        Pass(301);
+
+        Assert.Equal(GuardMode.Monitor, _modes.Current.Mode);
+    }
+
+    [Fact]
+    public void Drop_rate_counts_only_what_was_really_dropped()
+    {
+        Pass(1);
+        for (var i = 0; i < 40; i++)
+            Send("203.0.113.7", [], isEnforcing: i % 2 == 0);
+
+        Pass(1);
+        Assert.Equal(20, _service.ReadSnapshot().DroppedPerSecond, tolerance: 0.01);
+
+        Pass(1);
+        Assert.Equal(0, _service.ReadSnapshot().DroppedPerSecond);
+    }
+
+    [Theory]
+    [InlineData(GuardMode.Monitor, "akan dibuang kalau protect menyala")]
+    [InlineData(GuardMode.Protect, "paket game dibuang")]
+    public void Summary_explains_what_was_dropped_and_why(GuardMode mode, string expected)
+    {
+        _modes.Switch(mode);
+        for (var i = 0; i < 30; i++)
+            Send("203.0.113.7", []);
+        Send("203.0.113.7", EnetPackets.Data());
+        Pass(61);
+
+        var messages = _logger.MessagesAt(LogLevel.Information).ToList();
+
+        Assert.Equal(2, messages.Count);
+        Assert.Contains("30 dari 31", messages[0]);
+        Assert.Contains("ukuran aneh 30", messages[0]);
+        Assert.Contains(expected, messages[0]);
+        Assert.Contains("1 paket belum pasti", messages[1]);
+
+        Pass(61);
+        Assert.Equal(2, _logger.Entries.Count);
+    }
+
+    private void Pass(int seconds)
+    {
+        for (var i = 0; i < seconds; i++)
+        {
+            _time.Advance(TimeSpan.FromSeconds(1));
+            _service.Tick();
+        }
+    }
+
+    private Verdict Send(string address, byte[] payload, bool isEnforcing = true) =>
+        _host.Filter.Decide(Packets.Udp(address, 5000, payload), _time.GetTimestamp(), isEnforcing);
+}

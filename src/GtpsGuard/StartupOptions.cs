@@ -3,6 +3,7 @@ namespace GtpsGuard;
 internal enum StartupAction
 {
     Run,
+    CleanUp,
     ShowHelp,
     ShowVersion,
     Reject
@@ -14,6 +15,7 @@ internal sealed record StartupOptions(StartupAction Action, string ConfigPath, s
         Cara pakai: GTPS-GUARD.exe [pilihan]
 
           --config <file>   memakai file pengaturan lain (bawaan: config.json di folder .exe)
+          --cleanup         menghapus semua aturan firewall buatan GTPS-GUARD, lalu keluar
           --version         menampilkan versi
           --help            menampilkan bantuan ini
         """;
@@ -23,6 +25,7 @@ internal sealed record StartupOptions(StartupAction Action, string ConfigPath, s
         [] => new(StartupAction.Run, Path.Combine(baseFolder, "config.json")),
         ["--help" or "-h" or "/?"] => new(StartupAction.ShowHelp, ""),
         ["--version"] => new(StartupAction.ShowVersion, ""),
+        ["--cleanup"] => new(StartupAction.CleanUp, ""),
         ["--config", var path] when Directory.Exists(path) =>
             new(StartupAction.Reject, "", @"--config harus menunjuk ke file, bukan folder. Contoh: --config D:\gtps\config.json"),
         ["--config", var path] when IsUsablePath(path) => new(StartupAction.Run, Path.GetFullPath(path)),

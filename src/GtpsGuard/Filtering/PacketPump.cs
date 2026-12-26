@@ -12,24 +12,23 @@ internal sealed class PacketPump
     private readonly TimeProvider _time;
     private readonly bool _isEnforcing;
     private readonly KeepPacket _keep;
+    private readonly Action _onSendFailed;
     private readonly PacketSieve _sieve = new();
     private readonly byte[] _packets = GC.AllocateUninitializedArray<byte>(BufferSize, pinned: true);
     private readonly PacketAddress[] _addresses = GC.AllocateArray<PacketAddress>(PacketSieve.MostPackets, pinned: true);
 
     private long _now;
     private long _awaySince;
-    private long _sendFailures;
 
-    public PacketPump(IPacketPort port, UdpFilter filter, bool isEnforcing, TimeProvider time)
+    public PacketPump(IPacketPort port, UdpFilter filter, bool isEnforcing, TimeProvider time, Action onSendFailed)
     {
+        _onSendFailed = onSendFailed;
         _port = port;
         _time = time;
         _isEnforcing = isEnforcing;
         _keep = (packet, _) => !filter.Decide(packet, _now, _isEnforcing).IsDropped() || !_isEnforcing;
         _awaySince = time.GetTimestamp();
     }
-
-    public long SendFailures => Volatile.Read(ref _sendFailures);
 
     // selama pintunya kebuka dan gak ada yang baca, semua paket game ketahan. ini yang dijaga watchdog
     public TimeSpan TimeAway =>
@@ -52,7 +51,7 @@ internal sealed class PacketPump
             }
 
             // biasanya sebagian tetap terkirim, jadi jangan diulang
-            Volatile.Write(ref _sendFailures, _sendFailures + 1);
+            _onSendFailed();
             if (++sendFailuresInARow > MostFailuresInARow)
                 throw new IOException("paket yang lolos tidak bisa dikirim lagi ke server game");
         }

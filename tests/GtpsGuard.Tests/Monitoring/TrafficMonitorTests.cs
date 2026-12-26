@@ -22,7 +22,9 @@ public class TrafficMonitorTests
         }
     };
 
-    public TrafficMonitorTests() => _monitor = new TrafficMonitor(_source, () => _config, _time, _logger);
+    private GuardMode _mode = GuardMode.Monitor;
+
+    public TrafficMonitorTests() => _monitor = new TrafficMonitor(_source, () => _config, () => _mode, _time, _logger);
 
     [Fact]
     public void Snapshot_appears_once_two_readings_can_be_compared()
@@ -50,6 +52,18 @@ public class TrafficMonitorTests
         Assert.Contains("1000", warnings[0]);
         Assert.Contains("20 detik", warnings[1]);
         Assert.Contains("35000", warnings[1]);
+    }
+
+    [Theory]
+    [InlineData(GuardMode.Monitor, "tidak ada yang diblokir")]
+    [InlineData(GuardMode.Protect, "sedang menyaring")]
+    public void Attack_message_says_whether_anything_is_done_about_it(GuardMode mode, string expected)
+    {
+        _mode = mode;
+        _monitor.Tick();
+        RunSeconds(6, packetsPerSecond: 35_000);
+
+        Assert.Contains(expected, Assert.Single(_logger.MessagesAt(LogLevel.Warning)));
     }
 
     [Fact]

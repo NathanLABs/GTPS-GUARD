@@ -53,14 +53,14 @@ internal sealed partial class ConfigSection(JsonElement element, string path, Li
             : Reject(key, "harus true atau false tanpa tanda kutip", fallback);
     }
 
-    public T Choice<T>(string key, T fallback, IReadOnlyDictionary<string, T> choices, string note = "")
+    public T Choice<T>(string key, T fallback, IReadOnlyDictionary<string, T> choices)
     {
         if (!TryGet(key, out var value))
             return fallback;
 
         return value.ValueKind == JsonValueKind.String && choices.TryGetValue(value.GetString()!, out var chosen)
             ? chosen
-            : Reject(key, $"pilihannya {Quote(choices.Keys)}, bukan {Shorten(value)}. {note}".TrimEnd('.', ' '), fallback);
+            : Reject(key, $"pilihannya {Quote(choices.Keys)}, bukan {Shorten(value)}", fallback);
     }
 
     public string Directory(string key, string fallback)

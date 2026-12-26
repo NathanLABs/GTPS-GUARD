@@ -16,11 +16,14 @@ public sealed class ApplicationTests : IDisposable
     [Fact]
     public async Task First_run_creates_config_and_log_answers_commands_and_stops_on_exit()
     {
-        var run = await RunToEnd("status", "mode protect", "exit");
+        var run = await RunToEnd("status", "ban", "whitelist", "selftest", "mode", "exit");
 
         Assert.Equal(0, run.ExitCode);
         Assert.Contains("Server game", run.Output);
-        Assert.Contains("belum tersedia", run.Output);
+        Assert.Contains("Tidak ada yang sedang diban", run.Output);
+        Assert.Contains("Whitelist kosong", run.Output);
+        Assert.Contains("Remote Desktop", run.Output);
+        Assert.Contains("Mode sekarang: monitor", run.Output);
         Assert.True(File.Exists(_configPath));
         Assert.Contains("berhenti", ReadLog().Last());
     }
@@ -35,6 +38,48 @@ public sealed class ApplicationTests : IDisposable
         Assert.Equal(2, run.ExitCode);
         Assert.Contains("monitor.summaryMinutes", run.Output);
         Assert.Contains("mode", run.Output);
+    }
+
+    [Fact(Skip = "Cuma berlaku tanpa Administrator", SkipWhen = nameof(Machine.IsAdministrator), SkipType = typeof(Machine))]
+    public async Task Protect_is_refused_without_administrator_rights()
+    {
+        var run = await RunToEnd("mode protect", "mode", "exit");
+
+        Assert.Equal(0, run.ExitCode);
+        Assert.Contains("Mode protect ditolak", run.Output);
+        Assert.Contains("Run as administrator", run.Output);
+        Assert.Contains("Mode sekarang: monitor", run.Output);
+    }
+
+    [Fact]
+    public async Task Panic_and_whitelist_choices_survive_a_restart()
+    {
+        File.WriteAllText(_configPath, """{ "mode": "protect" }""");
+        var first = await RunToEnd("whitelist add 203.0.113.7", "panic", "exit");
+        var second = await RunToEnd("mode", "whitelist", "exit");
+
+        Assert.Contains("Mode protect belum dikonfirmasi", first.Output);
+        Assert.Contains("Semua pemblokiran sudah dimatikan", first.Output);
+        Assert.Contains("Mode sekarang: monitor", second.Output);
+        Assert.Contains("203.0.113.7", second.Output);
+    }
+
+    [Fact]
+    public async Task Cleaning_up_ends_at_once_and_is_refused_while_the_application_runs()
+    {
+        using (var alone = new RunningApp("--cleanup"))
+        {
+            Assert.Equal(0, await alone.WaitForExit());
+            Assert.Contains("aturan firewall", alone.Output);
+        }
+
+        using var app = Start();
+        await app.WaitForOutput("help");
+        using var tooEarly = new RunningApp("--cleanup");
+
+        Assert.Equal(3, await tooEarly.WaitForExit());
+        app.Type("exit");
+        await app.WaitForExit();
     }
 
     [Fact]

@@ -36,10 +36,9 @@ public sealed class BanList(Func<BanConfig> readConfig, TimeProvider time, int c
             if (before is null && _entries.Count >= capacity)
                 _entries.Remove(_entries.MinBy(e => LeftOf(e.Value)).Key);
 
-            var entry = new Entry(step, time.GetTimestamp(), length, reason);
-            _entries[target] = entry;
+            _entries[target] = new Entry(step, time.GetTimestamp(), length, reason);
             _version++;
-            return Describe(target, entry);
+            return new Ban(target, length, reason);
         }
     }
 

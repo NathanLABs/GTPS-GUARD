@@ -14,6 +14,7 @@ public class PacketPumpTests
     private readonly FakeTimeProvider _time = new();
     private readonly FakePort _port = new();
     private readonly UdpFilter _filter;
+    private int _sendFailures;
 
     static PacketPumpTests()
     {
@@ -105,10 +106,10 @@ public class PacketPumpTests
         for (var i = 0; i < 5; i++)
             _port.Deliver(Unclear);
 
-        var pump = RunToEnd(isEnforcing: true);
+        RunToEnd(isEnforcing: true);
 
         Assert.Equal(5, _port.Sent.Count);
-        Assert.Equal(5, pump.SendFailures);
+        Assert.Equal(5, _sendFailures);
     }
 
     [Fact]
@@ -140,7 +141,7 @@ public class PacketPumpTests
             mayGoOn.Wait(TimeSpan.FromSeconds(20));
             return true;
         };
-        var pump = new PacketPump(_port, _filter, isEnforcing: true, _time);
+        var pump = NewPump(isEnforcing: true);
         _time.Advance(TimeSpan.FromSeconds(3));
         Assert.Equal(TimeSpan.FromSeconds(3), pump.TimeAway);
 
@@ -170,13 +171,13 @@ public class PacketPumpTests
         }
     }
 
-    private PacketPump RunToEnd(bool isEnforcing)
+    private void RunToEnd(bool isEnforcing)
     {
         if (!_port.IsStopped)
             _port.StopReceiving();
 
-        var pump = new PacketPump(_port, _filter, isEnforcing, _time);
-        pump.Run();
-        return pump;
+        NewPump(isEnforcing).Run();
     }
+
+    private PacketPump NewPump(bool isEnforcing) => new(_port, _filter, isEnforcing, _time, () => _sendFailures++);
 }

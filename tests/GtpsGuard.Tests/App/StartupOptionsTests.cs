@@ -46,6 +46,13 @@ public class StartupOptionsTests
         Assert.Equal(StartupAction.ShowVersion, StartupOptions.Parse(["--version"], Folder).Action);
     }
 
+    [Fact]
+    public void Cleaning_up_the_firewall_is_recognised()
+    {
+        Assert.Equal(StartupAction.CleanUp, StartupOptions.Parse(["--cleanup"], Folder).Action);
+        Assert.Equal(StartupAction.Reject, StartupOptions.Parse(["--cleanup", "sekarang"], Folder).Action);
+    }
+
     [Theory]
     [InlineData("--konfig")]
     [InlineData("status")]

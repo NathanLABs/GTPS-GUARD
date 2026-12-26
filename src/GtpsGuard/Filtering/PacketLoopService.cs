@@ -32,6 +32,10 @@ internal abstract class PacketLoopService(
     {
     }
 
+    protected virtual void OnClosed()
+    {
+    }
+
     protected sealed override async Task RunAsync(CancellationToken stopping)
     {
         var pause = _firstPause;
@@ -97,6 +101,7 @@ internal abstract class PacketLoopService(
             port.StopReceiving();
             await Task.WhenAny(running, Task.Delay(TimeToFinish, CancellationToken.None));
             port.Dispose();
+            OnClosed();
         }
 
         if (running.IsCompleted)

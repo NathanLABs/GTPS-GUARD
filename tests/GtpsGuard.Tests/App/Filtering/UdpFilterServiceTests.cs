@@ -105,15 +105,16 @@ public sealed class UdpFilterServiceTests : IAsyncLifetime
     [Fact]
     public async Task Missing_driver_is_explained_once_and_tried_again()
     {
+        _isProtecting = true;
         _driver.Error = new DriverException("drivernya tidak ada", "salin drivernya");
         await _service.StartAsync(Cancelled);
         await Until(() => _driver.Attempts >= 2);
 
         Assert.Equal(new FilterStatus(FilterState.Failed, "drivernya tidak ada", "salin drivernya"), _host.Status);
-        Assert.Contains("drivernya tidak ada", Assert.Single(_logger.Entries).Message);
+        Assert.Contains("drivernya tidak ada", Assert.Single(_logger.MessagesAt(LogLevel.Error)));
 
         _driver.Error = null;
-        await Until(() => _host.Status.State == FilterState.Watching);
+        await Until(() => _host.Status.State == FilterState.Blocking);
     }
 
     [Fact]

@@ -6,7 +6,8 @@ namespace GtpsGuard.Monitoring;
 public sealed record MonitorSnapshot(TrafficRates Rates, bool IsUnderAttack);
 
 public sealed class TrafficMonitor(
-    ITrafficSource source, Func<GuardConfig> readConfig, TimeProvider time, ILogger<TrafficMonitor> logger)
+    ITrafficSource source, Func<GuardConfig> readConfig, Func<GuardMode> readMode, TimeProvider time,
+    ILogger<TrafficMonitor> logger)
 {
     private static readonly TimeSpan ShortestInterval = TimeSpan.FromMilliseconds(500);
 
@@ -60,8 +61,11 @@ public sealed class TrafficMonitor(
         {
             case AttackEvent.Started started:
                 logger.LogWarning(
-                    "Serangan terdeteksi: {Rate:F0} paket UDP per detik, batasnya {Limit}. Mode monitor hanya mencatat, tidak ada yang diblokir",
-                    started.PacketsPerSecond, limits.PacketsPerSecond);
+                    "Serangan terdeteksi: {Rate:F0} paket UDP per detik, batasnya {Limit}. {Reaction}",
+                    started.PacketsPerSecond, limits.PacketsPerSecond,
+                    readMode() == GuardMode.Protect
+                        ? "Mode protect sedang menyaring"
+                        : "Mode monitor hanya mencatat, tidak ada yang diblokir");
                 break;
 
             case AttackEvent.Ended ended:

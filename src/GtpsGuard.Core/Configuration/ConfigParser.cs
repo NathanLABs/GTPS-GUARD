@@ -23,7 +23,8 @@ public static partial class ConfigParser
 
     private static readonly Dictionary<string, GuardMode> Modes = new()
     {
-        ["monitor"] = GuardMode.Monitor
+        ["monitor"] = GuardMode.Monitor,
+        ["protect"] = GuardMode.Protect
     };
 
     private static readonly Dictionary<string, LogLevel> LogLevels = new()
@@ -72,7 +73,7 @@ public static partial class ConfigParser
 
         return new GuardConfig
         {
-            Mode = root.Choice("mode", defaults.Mode, Modes, "Mode protect belum tersedia di versi ini"),
+            Mode = root.Choice("mode", defaults.Mode, Modes),
             Game = root.Section("game", game => new GameConfig
             {
                 UdpPorts = game.Ports("udpPorts", defaults.Game.UdpPorts, MaxPorts, rdpPorts),

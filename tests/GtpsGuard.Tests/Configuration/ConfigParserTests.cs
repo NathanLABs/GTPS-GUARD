@@ -28,7 +28,7 @@ public class ConfigParserTests
     {
         var config = ParseValid("""
             {
-              "mode": "monitor",
+              "mode": "protect",
               "game": { "udpPorts": [17091, 17092], "slots": 1024 },
               "web": { "ports": [8080] },
               "udpFilter": {
@@ -47,7 +47,7 @@ public class ConfigParserTests
             }
             """);
 
-        Assert.Equal(GuardMode.Monitor, config.Mode);
+        Assert.Equal(GuardMode.Protect, config.Mode);
         Assert.Equal([17091, 17092], config.Game.UdpPorts);
         Assert.Equal(1024, config.Game.Slots);
         Assert.Equal([8080], config.Web.Ports);
@@ -82,15 +82,6 @@ public class ConfigParserTests
             """);
 
         Assert.Equal(10, config.Monitor.SummaryMinutes);
-    }
-
-    [Fact]
-    public void Protect_mode_is_refused_while_nothing_can_block_yet()
-    {
-        var problem = ParseSingleProblem("""{ "mode": "protect" }""");
-
-        Assert.Equal("mode", problem.Location);
-        Assert.Contains("belum tersedia", problem.Message);
     }
 
     [Fact]

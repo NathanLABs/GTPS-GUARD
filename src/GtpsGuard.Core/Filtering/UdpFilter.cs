@@ -9,6 +9,8 @@ public sealed class UdpFilter
     private const int LongestPayload = 4096;
     private const int HalfOpenPerIp = 10;
 
+    private static readonly int Verdicts = Enum.GetValues<Verdict>().Length;
+
     private readonly FlowTable _flows;
     private readonly SourceBuckets _sources;
     private readonly ConnectMemory _connects;
@@ -29,7 +31,7 @@ public sealed class UdpFilter
     // previous diisi kalau thread filter yang lama macet, biar hitungannya nyambung
     public UdpFilter(FlowTable flows, TimeProvider time, UdpFilter? previous = null)
     {
-        _counts = previous?._counts ?? new long[Enum.GetValues<Verdict>().Length];
+        _counts = previous?._counts ?? new long[Verdicts + 1];
         _rules = previous?.Rules ?? FilterRules.From(new GuardConfig(), AddressSet.Empty, AddressSet.Empty);
         _flows = flows;
         _sources = new SourceBuckets(time);
@@ -48,9 +50,12 @@ public sealed class UdpFilter
 
     public Exception? LastError => Volatile.Read(ref _lastError);
 
+    // yang beneran dibuang, bukan cuma "akan dibuang" pas mode monitor
+    public long Removed => Volatile.Read(ref _counts[Verdicts]);
+
     public FilterCounts ReadCounts()
     {
-        var counts = new long[_counts.Length];
+        var counts = new long[Verdicts];
         for (var i = 0; i < counts.Length; i++)
             counts[i] = Volatile.Read(ref _counts[i]);
         return new FilterCounts(counts);
@@ -74,10 +79,13 @@ public sealed class UdpFilter
             Volatile.Write(ref _lastError, error);
         }
 
-        ref var count = ref _counts[(int)verdict];
-        Volatile.Write(ref count, count + 1);
+        Increase(ref _counts[(int)verdict]);
+        if (isEnforcing && verdict.IsDropped())
+            Increase(ref _counts[Verdicts]);
         return verdict;
     }
+
+    private static void Increase(ref long count) => Volatile.Write(ref count, count + 1);
 
     private Verdict Judge(in UdpPacket packet, int length, long now, bool isEnforcing)
     {

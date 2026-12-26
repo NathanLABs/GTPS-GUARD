@@ -1,6 +1,9 @@
 using GtpsGuard.Configuration;
+using GtpsGuard.Firewall;
+using GtpsGuard.Protection;
 using GtpsGuard.Terminal;
 using GtpsGuard.Windows;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace GtpsGuard;
 
@@ -13,6 +16,7 @@ internal static class Program
 
     private static async Task<int> Main(string[] args)
     {
+        CrashDialogs.Disable();
         using var console = new ConsoleSession();
 
         var exitCode = await RunAsync(StartupOptions.Parse(args, AppContext.BaseDirectory), console);
@@ -48,6 +52,9 @@ internal static class Program
             return AlreadyRunning;
         }
 
+        if (options.Action == StartupAction.CleanUp)
+            return CleanUp();
+
         var startup = ConfigStore.Open(options.ConfigPath, RdpPorts.Read);
         if (startup.Store is not { } config)
         {
@@ -59,9 +66,11 @@ internal static class Program
             return InvalidSettings;
         }
 
+        var state = StateStore.Open(Path.ChangeExtension(options.ConfigPath, ".state.json"), out var stateProblems);
         try
         {
-            await new GuardApplication(config, console).RunAsync(startup);
+            await new GuardApplication(config, state, console)
+                .RunAsync(startup with { Problems = [.. startup.Problems, .. stateProblems] });
             return Success;
         }
         catch (Exception error)
@@ -69,5 +78,29 @@ internal static class Program
             Console.Error.WriteLine($"GTPS-GUARD berhenti karena error: {error.Message}");
             return Failure;
         }
+    }
+
+    private static int CleanUp()
+    {
+        var rules = new FirewallSync(new WindowsFirewall(), NullLogger.Instance);
+        try
+        {
+            var removed = rules.RemoveAll();
+            if (rules.Count == 0)
+            {
+                Console.WriteLine(removed == 0
+                    ? "Tidak ada aturan firewall buatan GTPS-GUARD."
+                    : $"{removed} aturan firewall buatan GTPS-GUARD sudah dihapus.");
+                return Success;
+            }
+
+            Console.Error.WriteLine($"{rules.Count} aturan firewall belum bisa dihapus. Jalankan lagi sebagai Administrator.");
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine($"Aturan firewall tidak bisa dibaca: {Wording.Reason(error)}.");
+        }
+
+        return Failure;
     }
 }

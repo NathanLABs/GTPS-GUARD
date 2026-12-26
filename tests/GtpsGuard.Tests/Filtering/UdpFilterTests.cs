@@ -313,6 +313,19 @@ public class UdpFilterTests
     }
 
     [Fact]
+    public void Only_packets_that_really_disappear_count_as_removed()
+    {
+        Send(Player, [], isEnforcing: false);
+        Assert.Equal(0, _filter.Removed);
+
+        Send(Player, [], isEnforcing: true);
+        Send(Player, EnetPackets.Connect(), isEnforcing: true);
+
+        Assert.Equal(1, _filter.Removed);
+        Assert.Equal(2, _filter.ReadCounts().Dropped);
+    }
+
+    [Fact]
     public void Loudest_dropped_senders_are_listed()
     {
         for (var i = 0; i < 500; i++)

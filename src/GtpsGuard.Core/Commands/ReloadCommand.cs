@@ -1,9 +1,12 @@
 using GtpsGuard.Configuration;
+using GtpsGuard.Protection;
 using Microsoft.Extensions.Logging;
 
 namespace GtpsGuard.Commands;
 
-public sealed class ReloadCommand(ConfigStore config, ILogger<ReloadCommand> logger) : IGuardCommand
+public sealed class ReloadCommand(
+    ConfigStore config, ModeController modes, ProtectGate gate, AccessRules access, ILogger<ReloadCommand> logger)
+    : IGuardCommand
 {
     public string Name => "reload";
 
@@ -14,6 +17,7 @@ public sealed class ReloadCommand(ConfigStore config, ILogger<ReloadCommand> log
     public string Execute(IReadOnlyList<string> arguments)
     {
         var file = Path.GetFileName(config.FilePath);
+        var modeBefore = config.Current.Mode;
         var result = config.Reload();
         var details = string.Concat(result.Problems.Select(p => $"{Environment.NewLine}  - {p}"));
 
@@ -25,6 +29,22 @@ public sealed class ReloadCommand(ConfigStore config, ILogger<ReloadCommand> log
         }
 
         logger.LogInformation("Pengaturan baru dari {File} sudah dipakai", file);
-        return $"Pengaturan baru sudah dipakai.{details}";
+        access.Refresh();
+        return $"Pengaturan baru sudah dipakai.{details}{FollowMode(modeBefore)}{ConfirmNote()}";
     }
+
+    private string FollowMode(GuardMode modeBefore)
+    {
+        // pemeriksaannya sama dengan perintah mode protect
+        if (modeBefore == GuardMode.Monitor && config.Current.Mode == GuardMode.Protect
+            && gate.TryProtect() is { Count: > 0 } failed)
+            return $"{Environment.NewLine}{ModeCommand.DescribeRefusal(failed)}";
+
+        modes.FollowConfig(modeBefore);
+        return "";
+    }
+
+    private string ConfirmNote() => modes.ConfirmTimeLeft is { } left
+        ? $"{Environment.NewLine}Pastikan pemain masih bisa masuk, lalu ketik confirm dalam {Wording.Duration(left)}. Tanpa confirm, mode kembali ke monitor."
+        : "";
 }
