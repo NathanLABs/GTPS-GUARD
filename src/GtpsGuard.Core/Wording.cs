@@ -36,6 +36,9 @@ public static class Wording
         _ => error.Message
     };
 
+    // sisa 4:59,98 itu buat orang ya 5 menit
+    public static string TimeLeft(TimeSpan left) => Duration(TimeSpan.FromSeconds(Math.Ceiling(left.TotalSeconds)));
+
     public static string Duration(TimeSpan duration)
     {
         (int Count, string Unit)[] parts =

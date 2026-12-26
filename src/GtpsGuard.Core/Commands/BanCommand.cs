@@ -54,7 +54,7 @@ public sealed class BanCommand(BanList bans, AccessRules access, Func<GuardMode>
 
         var width = active.Max(ban => ban.Target.ToString().Length);
         return $"{active.Count} ban sedang berjalan:" + string.Concat(active.Take(50).Select(ban =>
-            $"{Environment.NewLine}  {ban.Target.ToString().PadRight(width)}  sisa {Wording.Duration(ban.Left)} ({ban.Reason})"))
+            $"{Environment.NewLine}  {ban.Target.ToString().PadRight(width)}  sisa {Wording.TimeLeft(ban.Left)} ({ban.Reason})"))
             + (active.Count > 50 ? $"{Environment.NewLine}  dan {active.Count - 50} lagi" : "");
     }
 

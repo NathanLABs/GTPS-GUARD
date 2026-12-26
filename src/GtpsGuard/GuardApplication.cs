@@ -108,7 +108,7 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
         {
             logger.LogWarning(
                 "Mode protect belum dikonfirmasi. Ketik confirm dalam {Left}, kalau tidak mode kembali ke monitor",
-                Wording.Duration(left));
+                Wording.TimeLeft(left));
         }
     }
 

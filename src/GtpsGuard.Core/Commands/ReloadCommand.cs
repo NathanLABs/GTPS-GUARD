@@ -54,6 +54,6 @@ public sealed class ReloadCommand(
     }
 
     private string ConfirmNote() => modes.ConfirmTimeLeft is { } left
-        ? $"{Environment.NewLine}Pastikan pemain masih bisa masuk, lalu ketik confirm dalam {Wording.Duration(left)}. Tanpa confirm, mode kembali ke monitor."
+        ? $"{Environment.NewLine}Pastikan pemain masih bisa masuk, lalu ketik confirm dalam {Wording.TimeLeft(left)}. Tanpa confirm, mode kembali ke monitor."
         : "";
 }

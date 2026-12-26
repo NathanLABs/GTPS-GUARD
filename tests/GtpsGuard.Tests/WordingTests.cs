@@ -86,4 +86,14 @@ public class WordingTests
         using var folder = new TempFolder();
         return Wording.Reason(Assert.ThrowsAny<Exception>(() => action(folder)));
     }
+
+    [Theory]
+    [InlineData(299.98, "5 menit")]
+    [InlineData(300, "5 menit")]
+    [InlineData(0.2, "1 detik")]
+    [InlineData(61, "1 menit 1 detik")]
+    public void Time_left_is_rounded_up(double seconds, string expected)
+    {
+        Assert.Equal(expected, Wording.TimeLeft(TimeSpan.FromSeconds(seconds)));
+    }
 }

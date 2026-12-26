@@ -43,6 +43,6 @@ public sealed class ModeCommand(ModeController modes, ProtectGate gate, Func<str
         + string.Concat(failed.Select(f => $"{Environment.NewLine}  - {f.Name}: {f.Detail}. {f.Solution}"));
 
     private string ConfirmNote() => modes.ConfirmTimeLeft is { } left
-        ? $" Minta beberapa pemain mencoba masuk, lalu ketik confirm dalam {Wording.Duration(left)}. Tanpa confirm, mode kembali ke monitor."
+        ? $" Minta beberapa pemain mencoba masuk, lalu ketik confirm dalam {Wording.TimeLeft(left)}. Tanpa confirm, mode kembali ke monitor."
         : "";
 }

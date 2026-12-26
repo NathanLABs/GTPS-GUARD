@@ -25,7 +25,7 @@ public static class StatusText
             protection.Mode.ToString().ToUpperInvariant() + (protection switch
             {
                 { Filter.State: FilterState.Failed } when isProtecting => " (filter UDP tidak jalan)",
-                { ConfirmTimeLeft: { } left } => $" (ketik confirm, sisa {Wording.Duration(left)})",
+                { ConfirmTimeLeft: { } left } => $" (ketik confirm, sisa {Wording.TimeLeft(left)})",
                 _ => ""
             })
         };
@@ -71,7 +71,7 @@ public static class StatusText
     {
         rows.Add(("Mode", Mode(protection.Mode)));
         if (protection.ConfirmTimeLeft is { } left)
-            rows.Add(("Konfirmasi", $"ketik confirm dalam {Wording.Duration(left)}, kalau tidak kembali ke monitor"));
+            rows.Add(("Konfirmasi", $"ketik confirm dalam {Wording.TimeLeft(left)}, kalau tidak kembali ke monitor"));
 
         rows.Add(("Filter UDP", DescribeFilter(protection)));
         if (protection.QueueDelay >= TimeSpan.FromMilliseconds(100))
