@@ -71,7 +71,7 @@ internal sealed partial class ConfigSection(JsonElement element, string path, Li
         // "C:\temp" valid di JSON, tapi \t-nya jadi Tab
         var directory = value.GetString()!;
         if (directory.Contains('\uFFFD'))
-            return Reject(key, "ada huruf yang tidak terbaca. Simpan ulang config.json dengan encoding UTF-8", fallback);
+            return Reject(key, "ada huruf yang tidak terbaca. Simpan ulang file ini dengan encoding UTF-8", fallback);
 
         return directory.IndexOfAny(InvalidDirectoryChars) < 0
             ? directory

@@ -9,21 +9,22 @@ public sealed class ReloadCommand(ConfigStore config, ILogger<ReloadCommand> log
 
     public string Arguments => "";
 
-    public string Description => "membaca ulang config.json";
+    public string Description => "membaca ulang file pengaturan";
 
     public string Execute(IReadOnlyList<string> arguments)
     {
+        var file = Path.GetFileName(config.FilePath);
         var result = config.Reload();
         var details = string.Concat(result.Problems.Select(p => $"{Environment.NewLine}  - {p}"));
 
         if (result.Config is null)
         {
             logger.LogWarning(
-                "config.json ditolak karena {Count} masalah, pengaturan lama tetap dipakai", result.Problems.Count);
+                "{File} ditolak karena {Count} masalah, pengaturan lama tetap dipakai", file, result.Problems.Count);
             return $"Pengaturan baru ditolak dan pengaturan lama tetap dipakai. Yang perlu diperbaiki:{details}";
         }
 
-        logger.LogInformation("Pengaturan baru dari config.json sudah dipakai");
+        logger.LogInformation("Pengaturan baru dari {File} sudah dipakai", file);
         return $"Pengaturan baru sudah dipakai.{details}";
     }
 }

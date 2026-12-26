@@ -52,7 +52,7 @@ internal static class Program
         if (startup.Store is not { } config)
         {
             Console.Error.WriteLine(startup.Source == ConfigSource.NewDefault
-                ? $"{options.ConfigPath} tidak bisa dibuat. Pindahkan GTPS-GUARD ke folder lain, misalnya C:\\GTPS-GUARD, atau jalankan sebagai Administrator."
+                ? $"{options.ConfigPath} tidak bisa dibuat. Periksa apakah drive dan foldernya ada. Kalau ada, pakai folder lain seperti C:\\GTPS-GUARD atau jalankan sebagai Administrator."
                 : $"GTPS-GUARD tidak dijalankan karena {options.ConfigPath} belum benar. Yang perlu diperbaiki:");
             foreach (var problem in startup.Problems)
                 Console.Error.WriteLine($"  - {problem}");

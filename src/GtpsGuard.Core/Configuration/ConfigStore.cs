@@ -34,6 +34,8 @@ public sealed class ConfigStore
 
     public GuardConfig Current => Volatile.Read(ref _current);
 
+    public string LastGoodName => Path.GetFileName(_lastGoodPath);
+
     public bool UsesLastGoodCopy => _usesLastGoodCopy;
 
     public LogFileOptions LogFile => LogFileOptions.From(Current.Logging, _folder);

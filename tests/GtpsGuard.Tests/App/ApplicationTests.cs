@@ -7,7 +7,7 @@ namespace GtpsGuard.Tests.App;
 public sealed class ApplicationTests : IDisposable
 {
     private readonly TempFolder _folder = new();
-    private readonly string _configPath;
+    private string _configPath;
 
     public ApplicationTests() => _configPath = _folder.PathOf("config.json");
 
@@ -103,6 +103,23 @@ public sealed class ApplicationTests : IDisposable
 
         Assert.Equal(2, await app.WaitForExit());
         Assert.Contains("tidak bisa dibuat", app.Output);
+        Assert.Contains("Periksa apakah drive dan foldernya ada", app.Output);
+        Assert.Contains("tidak bisa ditulis", app.Output);
+    }
+
+    [Fact]
+    public async Task Messages_name_the_real_copy_when_another_config_file_is_chosen()
+    {
+        _configPath = _folder.PathOf("server2.json");
+        await RunToEnd("exit");
+
+        File.Delete(_configPath);
+        var restored = await RunToEnd("exit");
+        File.WriteAllText(_configPath, "{ salah");
+        var broken = await RunToEnd("status", "exit");
+
+        Assert.Contains("dikembalikan dari server2.lastgood.json", restored.Output);
+        Assert.Contains("yang dipakai server2.lastgood.json", broken.Output);
     }
 
     [Fact]
@@ -110,7 +127,9 @@ public sealed class ApplicationTests : IDisposable
     {
         var start = new ProcessStartInfo(RunningApp.ExePath, ["--config", _configPath])
         {
-            RedirectStandardInput = true, RedirectStandardOutput = true, CreateNoWindow = true
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            CreateNoWindow = true
         };
         using var process = Process.Start(start)!;
         try

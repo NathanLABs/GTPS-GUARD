@@ -26,7 +26,7 @@ internal sealed class GuardApplication(ConfigStore config, ConsoleSession consol
             new ConsoleOutput(), _time, lost => $"({lost} baris tidak ditampilkan)");
         using var file = new BackgroundLineWriter(
             new RollingLogFile(() => config.LogFile, _time), _time,
-            lost => LogLine.ForFile(NewEntry(LogLevel.Warning, $"{lost} baris log tidak tersimpan")));
+            lost => LogLine.ForFile(NewEntry(LogLevel.Warning, $"Ada log yang hilang, paling banyak {lost} baris")));
         file.OutputFailed += error => screen.Post(
             LogLine.ForConsole(NewEntry(
                 LogLevel.Error, $"Log tidak bisa ditulis ke {config.LogFile.Folder}, akan dicoba lagi", error)),
@@ -79,7 +79,8 @@ internal sealed class GuardApplication(ConfigStore config, ConsoleSession consol
                 break;
 
             case ConfigSource.Restored:
-                logger.LogWarning("{Path} tidak ada, jadi dikembalikan dari config.lastgood.json", config.FilePath);
+                logger.LogWarning(
+                    "{Path} tidak ada, jadi dikembalikan dari {Copy}", config.FilePath, config.LastGoodName);
                 break;
 
             case ConfigSource.LastGoodCopy:
@@ -142,7 +143,7 @@ internal sealed class GuardApplication(ConfigStore config, ConsoleSession consol
 
     private GuardStatus ReadStatus(TrafficMonitor monitor, BackgroundLineWriter file) => new(
         config.Current, monitor.Latest, OpenUdpPorts.Read(), _time.GetElapsedTime(_startedAt),
-        config.FilePath, config.UsesLastGoodCopy, config.LogFile.Folder, file.IsFailing);
+        config.FilePath, config.UsesLastGoodCopy ? config.LastGoodName : null, config.LogFile.Folder, file.IsFailing);
 
     private LogEntry NewEntry(LogLevel level, string message, Exception? error = null) =>
         new(_time.GetLocalNow(), level, "Log", message, error);

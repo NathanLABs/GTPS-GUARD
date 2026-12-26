@@ -7,6 +7,8 @@ namespace GtpsGuard.Tests.Commands;
 
 public sealed class BuiltInCommandTests : IDisposable
 {
+    private const string FileName = "server2.json";
+
     private readonly TempFolder _folder = new();
     private readonly ListLogger<ReloadCommand> _reloadLogger = new();
     private readonly ConfigStore _config;
@@ -14,7 +16,7 @@ public sealed class BuiltInCommandTests : IDisposable
     public BuiltInCommandTests()
     {
         WriteConfig("""{ "monitor": { "summaryMinutes": 7 } }""");
-        _config = ConfigStore.Open(_folder.PathOf("config.json"), () => new HashSet<int> { 3389 }).Store!;
+        _config = ConfigStore.Open(_folder.PathOf(FileName), () => new HashSet<int> { 3389 }).Store!;
     }
 
     public void Dispose() => _folder.Dispose();
@@ -28,7 +30,7 @@ public sealed class BuiltInCommandTests : IDisposable
 
         Assert.Equal(8, _config.Current.Monitor.SummaryMinutes);
         Assert.DoesNotContain("ditolak", answer);
-        Assert.Single(_reloadLogger.MessagesAt(LogLevel.Information));
+        Assert.Contains(FileName, Assert.Single(_reloadLogger.MessagesAt(LogLevel.Information)));
     }
 
     [Fact]
@@ -42,7 +44,7 @@ public sealed class BuiltInCommandTests : IDisposable
         Assert.Contains("ditolak", answer);
         Assert.Contains("monitor.summaryMinutes", answer);
         Assert.Contains("warna", answer);
-        Assert.Single(_reloadLogger.MessagesAt(LogLevel.Warning));
+        Assert.Contains(FileName, Assert.Single(_reloadLogger.MessagesAt(LogLevel.Warning)));
     }
 
     [Fact]
@@ -72,5 +74,5 @@ public sealed class BuiltInCommandTests : IDisposable
 
     private string Reload() => new ReloadCommand(_config, _reloadLogger).Execute([]);
 
-    private void WriteConfig(string json) => File.WriteAllText(_folder.PathOf("config.json"), json);
+    private void WriteConfig(string json) => File.WriteAllText(_folder.PathOf(FileName), json);
 }

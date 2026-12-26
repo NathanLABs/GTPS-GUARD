@@ -123,7 +123,7 @@ public sealed class ConfigStoreTests : IDisposable
 
         Assert.Null(startup.Store);
         Assert.Equal(ConfigSource.NewDefault, startup.Source);
-        Assert.Single(startup.Problems);
+        Assert.Contains("tidak bisa ditulis", Assert.Single(startup.Problems).Message);
     }
 
     [Fact]

@@ -58,7 +58,7 @@ public static partial class ConfigParser
             catch (InvalidOperationException)
             {
                 // teks kayak "D:\udada" kebaca sebagai kode huruf yang rusak
-                return new ConfigResult(null, [new ConfigProblem("config.json", BackslashHint)]);
+                return new ConfigResult(null, [new ConfigProblem("isi file", BackslashHint)]);
             }
         }
     }
