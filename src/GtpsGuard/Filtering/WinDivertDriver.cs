@@ -14,6 +14,8 @@ internal sealed class WinDivertDriver : IPacketDriver
     private const int QueueLength = 0;
     private const int QueueTime = 1;
     private const int QueueSize = 2;
+    private const int VersionMajor = 3;
+    private const int VersionMinor = 4;
 
     // dua kali buka barengan pas driver baru dimuat bisa bluescreen, WinDivert issue 408
     private static readonly Lock OpenLock = new();
@@ -35,6 +37,15 @@ internal sealed class WinDivertDriver : IPacketDriver
             if (handle.IsInvalid)
                 throw Explain(Marshal.GetLastPInvokeError());
 
+            // versi 1.x bisa dibuka tapi gak bisa dibaca, paketnya jadi ketahan semua
+            if (!IsUsableVersion(handle))
+            {
+                handle.Dispose();
+                throw new DriverException(
+                    "WinDivert di folder ini bukan versi 2.2",
+                    "Ganti WinDivert.dll dan WinDivert64.sys dengan yang ada di paket rilis GTPS-GUARD");
+            }
+
             if (!flags.HasFlag(PortFlags.SendOnly))
             {
                 WinDivert.SetParameter(handle, QueueLength, 16_384);
@@ -43,6 +54,19 @@ internal sealed class WinDivertDriver : IPacketDriver
             }
 
             return new WinDivertPort(handle);
+        }
+    }
+
+    private static bool IsUsableVersion(WinDivertHandle handle)
+    {
+        try
+        {
+            return WinDivert.GetParameter(handle, VersionMajor, out var major) && major == 2
+                && WinDivert.GetParameter(handle, VersionMinor, out var minor) && minor >= 2;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
         }
     }
 

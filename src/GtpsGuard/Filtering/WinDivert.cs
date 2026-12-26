@@ -50,6 +50,11 @@ internal static partial class WinDivert
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool SetParameter(WinDivertHandle handle, int parameter, ulong value);
 
+    [LibraryImport(Library, EntryPoint = "WinDivertGetParam", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetParameter(WinDivertHandle handle, int parameter, out ulong value);
+
     [LibraryImport(Library, EntryPoint = "WinDivertClose", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     [return: MarshalAs(UnmanagedType.Bool)]
