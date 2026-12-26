@@ -81,6 +81,19 @@ public class AddressRangeTests
         Assert.Equal(text, range.ToString());
     }
 
+    [Theory]
+    [InlineData("10.0.0.0/8", false)]
+    [InlineData("10.0.0.0/7", true)]
+    [InlineData("0.0.0.0/0", true)]
+    [InlineData("2001::/16", false)]
+    [InlineData("2000::/3", true)]
+    public void Range_that_covers_a_large_part_of_the_internet_is_recognised(string text, bool isTooWide)
+    {
+        Assert.True(AddressRange.TryParse(text, out var range, out _));
+
+        Assert.Equal(isTooWide, range.IsTooWideToBlock);
+    }
+
     [Fact]
     public void Merged_range_that_is_no_network_is_written_as_from_and_to()
     {

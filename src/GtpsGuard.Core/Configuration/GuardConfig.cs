@@ -14,6 +14,8 @@ public sealed record GuardConfig
 
     public GameConfig Game { get; init; } = new();
 
+    public BanConfig Ban { get; init; } = new();
+
     public MonitorConfig Monitor { get; init; } = new();
 
     public AttackDetectionConfig AttackDetection { get; init; } = new();
@@ -24,6 +26,13 @@ public sealed record GuardConfig
 public sealed record GameConfig
 {
     public IReadOnlyList<int> UdpPorts { get; init; } = [17091];
+}
+
+public sealed record BanConfig
+{
+    public IReadOnlyList<int> Minutes { get; init; } = [10, 60, 1440];
+
+    public int ForgetAfterHours { get; init; } = 24;
 }
 
 public sealed record MonitorConfig

@@ -6,6 +6,9 @@ public readonly record struct AddressRange(ClientAddress First, ClientAddress La
 {
     private const string Examples = "tulis seperti 203.0.113.7, 203.0.113.0/24, atau 2001:db8::/32";
 
+    // lebih lebar dari /8 (ipv6 /16) hampir pasti salah ketik
+    public bool IsTooWideToBlock => Last.Value - First.Value >= UInt128.One << (First.IsIPv4 ? 24 : 112);
+
     public bool Contains(ClientAddress address) => address >= First && address <= Last;
 
     public static bool TryParse(string text, out AddressRange range, out string problem)
