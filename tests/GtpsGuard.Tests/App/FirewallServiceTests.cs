@@ -227,6 +227,16 @@ public sealed class FirewallServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Unreachable_firewall_without_any_rule_of_ours_does_not_hold_up_a_panic()
+    {
+        _firewall.Error = new IOException("layanan mati");
+
+        await _service.StartAsync(Cancelled);
+
+        await Until(() => _service.IsClear);
+    }
+
+    [Fact]
     public async Task Rules_deleted_by_someone_else_come_back()
     {
         Ban("203.0.113.7");

@@ -75,6 +75,7 @@ internal sealed class FirewallService : SupervisedService
         catch (Exception error)
         {
             var problem = Wording.Reason(error);
+            _isClear = !_isProtecting() && _sync.Count == 0;
             Volatile.Write(ref _status, new FirewallStatus(_sync.Count, IsEffective: false, problem));
             if (problem != _lastError)
                 _logger.LogError("Windows Firewall tidak bisa dipakai: {Problem}. Ban lewat firewall belum berlaku", problem);
