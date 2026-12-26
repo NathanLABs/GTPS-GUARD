@@ -79,13 +79,13 @@ public sealed class ConfigStore
             if (result.Config is not { } config || result.Problems.Count > 0)
                 return result with { Config = null };
 
-            if (config.Logging.Directory != Current.Logging.Directory
-                && CheckLogFolder(config) is { Count: > 0 } folderProblems)
+            var folderProblems = CheckLogFolder(config);
+            if (folderProblems.Count > 0 && config.Logging.Directory != Current.Logging.Directory)
                 return new ConfigResult(null, folderProblems);
 
             Volatile.Write(ref _current, config);
             _usesLastGoodCopy = false;
-            return result with { Problems = KeepCopy(json) };
+            return result with { Problems = [.. KeepCopy(json), .. folderProblems] };
         }
     }
 
@@ -106,7 +106,7 @@ public sealed class ConfigStore
     {
         var name = Path.GetFileName(path);
         if (error is not (FileNotFoundException or DirectoryNotFoundException))
-            return new ConfigProblem(name, $"tidak bisa dibaca: {error.Message}");
+            return new ConfigProblem(name, $"tidak bisa dibaca: {Wording.Reason(error)}");
 
         return new ConfigProblem(name, File.Exists(path + ".txt")
             ? $"tidak ditemukan, yang ada {name}.txt. Tampilkan akhiran nama file di File Explorer, lalu hapus .txt-nya"
@@ -126,7 +126,7 @@ public sealed class ConfigStore
         }
         catch (Exception error)
         {
-            return [new ConfigProblem("logging.directory", $"folder ini tidak bisa dipakai: {error.Message}")];
+            return [new ConfigProblem("logging.directory", $"folder ini tidak bisa dipakai: {Wording.Reason(error)}")];
         }
     }
 
@@ -170,7 +170,7 @@ public sealed class ConfigStore
         }
         catch (Exception error)
         {
-            return new ConfigProblem(Path.GetFileName(path), $"tidak bisa ditulis: {error.Message}");
+            return new ConfigProblem(Path.GetFileName(path), $"tidak bisa ditulis: {Wording.Reason(error)}");
         }
     }
 }

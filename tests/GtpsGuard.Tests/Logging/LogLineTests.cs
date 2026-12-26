@@ -121,6 +121,16 @@ public class LogLineTests
     }
 
     [Fact]
+    public void Long_message_does_not_push_out_the_exception()
+    {
+        var error = new InvalidOperationException("rusak");
+
+        var text = LogLine.ForFile(new LogEntry(Time, LogLevel.Error, "Web", new string('\0', 2_000), error));
+
+        Assert.Contains("rusak", text);
+    }
+
+    [Fact]
     public void Exception_text_cannot_forge_a_console_line_either()
     {
         var error = new InvalidOperationException("rusak\n10:35:13 [INFO] admin masuk\u001B[2J");
@@ -138,5 +148,7 @@ public class LogLineTests
         var line = LogLine.ForConsole(new LogEntry(Time, LogLevel.Error, "Log", "Gagal menulis", error));
 
         Assert.Equal("10:35:12 [ERROR] Gagal menulis (disk penuh)", line);
+        Assert.EndsWith("(drive atau foldernya tidak ada)", LogLine.ForConsole(
+            new LogEntry(Time, LogLevel.Error, "Log", "Gagal menulis", new DirectoryNotFoundException("Could not find"))));
     }
 }

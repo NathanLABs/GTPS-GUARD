@@ -64,9 +64,9 @@ public class StatusTextTests
         var troubled = StatusText.Full(Status with { CopyInUse = "server2.lastgood.json", LogIsFailing = true });
 
         Assert.DoesNotContain("lastgood", healthy);
-        Assert.DoesNotContain("tidak bisa ditulis", healthy);
+        Assert.DoesNotContain("gagal", healthy);
         Assert.Contains("yang dipakai server2.lastgood.json", troubled);
-        Assert.Contains("tidak bisa ditulis", troubled);
+        Assert.Contains("catatan terakhir gagal disimpan", troubled);
     }
 
     [Fact]

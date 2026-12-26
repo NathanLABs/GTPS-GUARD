@@ -154,6 +154,7 @@ public sealed class ConfigStoreTests : IDisposable
 
         Assert.Equal("logging.directory", Assert.Single(startup.Problems).Location);
         Assert.Equal(9, reload.Config?.Monitor.SummaryMinutes);
+        Assert.Equal("logging.directory", Assert.Single(reload.Problems).Location);
     }
 
     [Fact]

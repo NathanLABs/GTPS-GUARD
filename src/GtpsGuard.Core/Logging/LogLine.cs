@@ -24,7 +24,7 @@ public static class LogLine
         foreach (var errorLine in entry.Error.ToString().Split('\n'))
         {
             text.AppendLine().Append(ErrorLinePrefix);
-            if (text.Length > MaxErrorLength)
+            if (text.Length > line.Length + MaxErrorLength)
                 return text.Append(CutMark).ToString();
 
             text.Append(Clean(errorLine.TrimEnd('\r')));
@@ -35,7 +35,7 @@ public static class LogLine
 
     public static string ForConsole(LogEntry entry)
     {
-        var reason = entry.Error is null ? "" : $" ({Clean(entry.Error.Message)})";
+        var reason = entry.Error is null ? "" : $" ({Clean(Wording.Reason(entry.Error))})";
 
         return string.Create(
             CultureInfo.InvariantCulture,

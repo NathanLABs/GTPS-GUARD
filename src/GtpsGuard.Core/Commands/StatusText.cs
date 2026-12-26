@@ -52,7 +52,7 @@ public static class StatusText
         rows.Add(("Config", status.CopyInUse is { } copy
             ? $"{status.ConfigPath} bermasalah, yang dipakai {copy}"
             : status.ConfigPath));
-        rows.Add(("Log", status.LogIsFailing ? $"{status.LogFolder} (sedang tidak bisa ditulis)" : status.LogFolder));
+        rows.Add(("Log", status.LogIsFailing ? $"{status.LogFolder} (catatan terakhir gagal disimpan)" : status.LogFolder));
 
         var width = rows.Max(r => r.Label.Length);
         return string.Join(Environment.NewLine, rows.Select(r => $"{r.Label.PadRight(width)}  {r.Value}"));

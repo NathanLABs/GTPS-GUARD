@@ -1,3 +1,5 @@
+using GtpsGuard.Tests.Support;
+
 namespace GtpsGuard.Tests;
 
 public class WordingTests
@@ -31,5 +33,57 @@ public class WordingTests
     public void Durations_show_the_two_largest_units(double seconds, string expected)
     {
         Assert.Equal(expected, Wording.Duration(TimeSpan.FromSeconds(seconds)));
+    }
+
+    [Fact]
+    public void Missing_folder_has_an_indonesian_reason()
+    {
+        Assert.Equal("drive atau foldernya tidak ada", ReasonFor(f => File.ReadAllText(f.PathOf(@"tidak\ada.txt"))));
+    }
+
+    [Fact]
+    public void Refused_access_has_an_indonesian_reason()
+    {
+        Assert.Equal("aksesnya ditolak Windows", ReasonFor(f => File.ReadAllText(f.FullPath)));
+    }
+
+    [Fact]
+    public void File_in_use_has_an_indonesian_reason()
+    {
+        Assert.Equal("sedang dibuka program lain", ReasonFor(f =>
+        {
+            using var locked = new FileStream(f.PathOf("a"), FileMode.Create, FileAccess.Write, FileShare.None);
+            File.ReadAllText(f.PathOf("a"));
+        }));
+    }
+
+    [Fact]
+    public void Name_taken_by_a_file_has_an_indonesian_reason()
+    {
+        Assert.Equal("sudah ada file dengan nama itu", ReasonFor(f =>
+        {
+            File.WriteAllText(f.PathOf("logs"), "");
+            Directory.CreateDirectory(f.PathOf("logs"));
+        }));
+    }
+
+    [Fact]
+    public void Full_disk_has_an_indonesian_reason()
+    {
+        const int diskFull = unchecked((int)0x80070070);
+
+        Assert.Equal("disk penuh", Wording.Reason(new IOException("There is not enough space on the disk.", diskFull)));
+    }
+
+    [Fact]
+    public void Unknown_problem_keeps_its_own_text()
+    {
+        Assert.Equal("aneh", Wording.Reason(new IOException("aneh")));
+    }
+
+    private static string ReasonFor(Action<TempFolder> action)
+    {
+        using var folder = new TempFolder();
+        return Wording.Reason(Assert.ThrowsAny<Exception>(() => action(folder)));
     }
 }
