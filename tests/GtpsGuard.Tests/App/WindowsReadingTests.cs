@@ -43,12 +43,16 @@ public class WindowsReadingTests
             var client = new TcpClient();
             await client.ConnectAsync((IPEndPoint)listener.LocalEndpoint, TestContext.Current.CancellationToken);
             clients.Add(client);
+            clients.Add(await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken));
         }
 
         var during = _source.Read().TcpConnections;
         clients.ForEach(client => client.Dispose());
 
         Assert.InRange(during - before, 40, 200);
+        Assert.True(
+            SpinWait.SpinUntil(() => _source.Read().TcpConnections - before < 25, TimeSpan.FromSeconds(5)),
+            "Jumlahnya tidak turun lagi setelah koneksi ditutup.");
     }
 
     [Fact]

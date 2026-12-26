@@ -7,7 +7,9 @@ public class AttackDetectorTests
 {
     private static readonly UdpAttackConfig Limits = new()
     {
-        PacketsPerSecond = 1_000, StartAfterSeconds = 5, StopAfterSeconds = 60
+        PacketsPerSecond = 1_000,
+        StartAfterSeconds = 5,
+        StopAfterSeconds = 60
     };
 
     private readonly AttackDetector _detector = new();
