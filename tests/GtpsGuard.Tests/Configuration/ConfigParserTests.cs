@@ -14,6 +14,11 @@ public class ConfigParserTests
 
         Assert.Equal(GuardMode.Monitor, config.Mode);
         Assert.Equal([17091], config.Game.UdpPorts);
+        Assert.Equal([80, 443], config.Web.Ports);
+        Assert.True(config.UdpFilter.Enabled);
+        Assert.Empty(config.Access.Whitelist);
+        Assert.Empty(config.Access.Blacklist);
+        Assert.Equal([10, 60, 1440], config.Ban.Minutes);
         Assert.Equal(LogLevel.Information, config.Logging.Level);
         Assert.Equal("logs", config.Logging.Directory);
     }
@@ -25,6 +30,13 @@ public class ConfigParserTests
             {
               "mode": "monitor",
               "game": { "udpPorts": [17091, 17092] },
+              "web": { "ports": [8080] },
+              "udpFilter": {
+                "enabled": false, "packetsPerSecondPerIp": 1500, "kilobytesPerSecondPerIp": 900,
+                "newPlayersPerSecond": 40, "newPlayersPerSecondPerIp": 6
+              },
+              "access": { "whitelist": ["203.0.113.7"], "blacklist": ["198.51.100.0/24", "2001:db8::/32"] },
+              "ban": { "minutes": [5, 30], "forgetAfterHours": 48 },
               "monitor": { "statusEverySeconds": 30, "summaryMinutes": 15 },
               "attackDetection": {
                 "udp": { "packetsPerSecond": 9000, "startAfterSeconds": 3, "stopAfterSeconds": 90 }
@@ -38,6 +50,16 @@ public class ConfigParserTests
 
         Assert.Equal(GuardMode.Monitor, config.Mode);
         Assert.Equal([17091, 17092], config.Game.UdpPorts);
+        Assert.Equal([8080], config.Web.Ports);
+        Assert.False(config.UdpFilter.Enabled);
+        Assert.Equal(1500, config.UdpFilter.PacketsPerSecondPerIp);
+        Assert.Equal(900, config.UdpFilter.KilobytesPerSecondPerIp);
+        Assert.Equal(40, config.UdpFilter.NewPlayersPerSecond);
+        Assert.Equal(6, config.UdpFilter.NewPlayersPerSecondPerIp);
+        Assert.Equal(["203.0.113.7"], config.Access.Whitelist.Select(r => r.ToString()));
+        Assert.Equal(["198.51.100.0/24", "2001:db8::/32"], config.Access.Blacklist.Select(r => r.ToString()));
+        Assert.Equal([5, 30], config.Ban.Minutes);
+        Assert.Equal(48, config.Ban.ForgetAfterHours);
         Assert.Equal(30, config.Monitor.StatusEverySeconds);
         Assert.Equal(15, config.Monitor.SummaryMinutes);
         Assert.Equal(9000, config.AttackDetection.Udp.PacketsPerSecond);
@@ -145,6 +167,17 @@ public class ConfigParserTests
     [InlineData("""{ "logging": { "directory": "log\u0000gtps" } }""", "logging.directory")]
     [InlineData("""{ "game": { "udpPorts": 17091 } }""", "game.udpPorts")]
     [InlineData("""{ "game": { "udpPorts": ["17091"] } }""", "game.udpPorts")]
+    [InlineData("""{ "udpFilter": { "enabled": "true" } }""", "udpFilter.enabled")]
+    [InlineData("""{ "udpFilter": { "enabled": 1 } }""", "udpFilter.enabled")]
+    [InlineData("""{ "access": { "whitelist": "203.0.113.7" } }""", "access.whitelist")]
+    [InlineData("""{ "access": { "blacklist": [2030113] } }""", "access.blacklist")]
+    [InlineData("""{ "ban": { "minutes": 10 } }""", "ban.minutes")]
+    [InlineData("""{ "ban": { "minutes": [] } }""", "ban.minutes")]
+    [InlineData("""{ "ban": { "minutes": [10, "60"] } }""", "ban.minutes")]
+    [InlineData("""{ "ban": { "minutes": [0] } }""", "ban.minutes")]
+    [InlineData("""{ "ban": { "minutes": [43201] } }""", "ban.minutes")]
+    [InlineData("""{ "ban": { "minutes": [60, 10] } }""", "ban.minutes")]
+    [InlineData("""{ "ban": { "minutes": [1,2,3,4,5,6,7,8,9,10,11] } }""", "ban.minutes")]
     public void Value_of_the_wrong_kind_is_rejected_at_its_location(string json, string location)
     {
         Assert.Equal(location, ParseSingleProblem(json).Location);
@@ -156,6 +189,11 @@ public class ConfigParserTests
     [InlineData("logging", "maxFileSizeMb", 1, 500, """, "maxTotalSizeMb": 1000""")]
     [InlineData("logging", "maxTotalSizeMb", 20, 100_000, """, "maxFileSizeMb": 1""")]
     [InlineData("logging", "retentionDays", 1, 365)]
+    [InlineData("udpFilter", "packetsPerSecondPerIp", 100, 1_000_000)]
+    [InlineData("udpFilter", "kilobytesPerSecondPerIp", 50, 1_000_000)]
+    [InlineData("udpFilter", "newPlayersPerSecond", 5, 10_000)]
+    [InlineData("udpFilter", "newPlayersPerSecondPerIp", 1, 1_000)]
+    [InlineData("ban", "forgetAfterHours", 1, 720)]
     public void Numbers_are_accepted_only_inside_their_range(string section, string key, int min, int max, string others = "")
     {
         string Json(int value) => $$"""{ "{{section}}": { "{{key}}": {{value}}{{others}} } }""";
@@ -202,6 +240,52 @@ public class ConfigParserTests
 
         Assert.Equal("game.udpPorts", problem.Location);
         Assert.Contains("RDP", problem.Message);
+    }
+
+    [Fact]
+    public void Web_port_may_never_be_a_remote_desktop_port_either()
+    {
+        var problem = ParseSingleProblem("""{ "web": { "ports": [443, 3389] } }""");
+
+        Assert.Equal("web.ports", problem.Location);
+        Assert.Contains("RDP", problem.Message);
+    }
+
+    [Theory]
+    [InlineData("whitelist")]
+    [InlineData("blacklist")]
+    public void Every_wrong_address_in_a_list_is_named(string list)
+    {
+        var result = ConfigParser.Parse(
+            $$"""{ "access": { "{{list}}": ["203.0.113.7", "203.0.113", "10.0.0.0/7", "203.0.113.9/24"] } }""", RdpPorts);
+
+        Assert.Null(result.Config);
+        Assert.All(result.Problems, problem => Assert.Equal($"access.{list}", problem.Location));
+        Assert.Collection(
+            result.Problems,
+            problem => Assert.Contains("\"203.0.113\"", problem.Message),
+            problem => Assert.Contains("terlalu lebar", problem.Message),
+            problem => Assert.Contains("203.0.113.0/24", problem.Message));
+    }
+
+    [Fact]
+    public void Long_list_of_wrong_addresses_does_not_flood_the_screen()
+    {
+        var addresses = string.Join(',', Enumerable.Repeat("\"salah\"", 500));
+        var result = ConfigParser.Parse($$"""{ "access": { "blacklist": [{{addresses}}] } }""", RdpPorts);
+
+        Assert.Equal(11, result.Problems.Count);
+        Assert.Contains("490", result.Problems[^1].Message);
+    }
+
+    [Fact]
+    public void Address_list_has_a_maximum_length()
+    {
+        string Json(int count) =>
+            $$"""{ "access": { "blacklist": [{{string.Join(',', Enumerable.Repeat("\"203.0.113.7\"", count))}}] } }""";
+
+        ParseValid(Json(5_000));
+        Assert.Contains("5000", ParseSingleProblem(Json(5_001)).Message);
     }
 
     [Fact]

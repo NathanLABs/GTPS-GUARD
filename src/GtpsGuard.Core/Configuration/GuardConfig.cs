@@ -1,3 +1,4 @@
+using GtpsGuard.Net;
 using Microsoft.Extensions.Logging;
 
 namespace GtpsGuard.Configuration;
@@ -14,6 +15,12 @@ public sealed record GuardConfig
 
     public GameConfig Game { get; init; } = new();
 
+    public WebConfig Web { get; init; } = new();
+
+    public UdpFilterConfig UdpFilter { get; init; } = new();
+
+    public AccessConfig Access { get; init; } = new();
+
     public BanConfig Ban { get; init; } = new();
 
     public MonitorConfig Monitor { get; init; } = new();
@@ -26,6 +33,31 @@ public sealed record GuardConfig
 public sealed record GameConfig
 {
     public IReadOnlyList<int> UdpPorts { get; init; } = [17091];
+}
+
+public sealed record WebConfig
+{
+    public IReadOnlyList<int> Ports { get; init; } = [80, 443];
+}
+
+public sealed record UdpFilterConfig
+{
+    public bool Enabled { get; init; } = true;
+
+    public int PacketsPerSecondPerIp { get; init; } = 2_000;
+
+    public int KilobytesPerSecondPerIp { get; init; } = 2_000;
+
+    public int NewPlayersPerSecond { get; init; } = 30;
+
+    public int NewPlayersPerSecondPerIp { get; init; } = 10;
+}
+
+public sealed record AccessConfig
+{
+    public IReadOnlyList<AddressRange> Whitelist { get; init; } = [];
+
+    public IReadOnlyList<AddressRange> Blacklist { get; init; } = [];
 }
 
 public sealed record BanConfig

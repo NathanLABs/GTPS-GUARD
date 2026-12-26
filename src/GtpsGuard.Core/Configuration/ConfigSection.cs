@@ -1,10 +1,13 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using GtpsGuard.Net;
 
 namespace GtpsGuard.Configuration;
 
 internal sealed partial class ConfigSection(JsonElement element, string path, List<ConfigProblem> problems)
 {
+    private const int MostProblemsPerList = 10;
+
     private static readonly char[] InvalidDirectoryChars = [.. Path.GetInvalidPathChars(), '*', '?', '<', '>', '"'];
 
     private readonly List<string> _knownKeys = [];
@@ -86,6 +89,67 @@ internal sealed partial class ConfigSection(JsonElement element, string path, Li
             Reject(key, $"port {port} dipakai Remote Desktop (RDP) dan tidak boleh disaring");
 
         return ports;
+    }
+
+    public IReadOnlyList<int> RisingIntegers(string key, IReadOnlyList<int> fallback, int maxCount, int max)
+    {
+        if (!TryGet(key, out var value))
+            return fallback;
+
+        var numbers = new List<int>();
+        foreach (var item in value.ValueKind == JsonValueKind.Array ? value.EnumerateArray().Take(maxCount + 1) : [])
+        {
+            if (item.ValueKind != JsonValueKind.Number || !item.TryGetInt32(out var number) || number < 1 || number > max)
+                return Reject(key, $"isinya harus bilangan bulat dari 1 sampai {max}, bukan {Shorten(item)}", fallback);
+
+            if (numbers.Count > 0 && number <= numbers[^1])
+                return Reject(key, $"harus makin besar, tapi {number} ada setelah {numbers[^1]}", fallback);
+
+            numbers.Add(number);
+        }
+
+        return numbers.Count >= 1 && numbers.Count <= maxCount
+            ? numbers
+            : Reject(key, $"harus berupa daftar 1 sampai {maxCount} angka, contoh [{string.Join(", ", fallback)}]", fallback);
+    }
+
+    public IReadOnlyList<AddressRange> Addresses(string key, int maxCount)
+    {
+        if (!TryGet(key, out var value))
+            return [];
+
+        if (value.ValueKind != JsonValueKind.Array)
+            return Reject<IReadOnlyList<AddressRange>>(key, "harus berupa daftar alamat, contoh [\"203.0.113.7\"]", []);
+
+        if (value.GetArrayLength() > maxCount)
+            return Reject<IReadOnlyList<AddressRange>>(key, $"paling banyak {maxCount} alamat", []);
+
+        var ranges = new List<AddressRange>();
+        var mistakes = 0;
+        foreach (var item in value.EnumerateArray())
+        {
+            if (TryReadAddress(item, out var range, out var problem))
+                ranges.Add(range);
+            else if (++mistakes <= MostProblemsPerList)
+                Reject(key, problem);
+        }
+
+        if (mistakes > MostProblemsPerList)
+            Reject(key, $"masih ada {mistakes - MostProblemsPerList} alamat lain yang salah");
+
+        return ranges;
+    }
+
+    private static bool TryReadAddress(JsonElement item, out AddressRange range, out string problem)
+    {
+        range = default;
+        problem = $"alamat harus ditulis di dalam tanda kutip, bukan {Shorten(item)}";
+        if (item.ValueKind != JsonValueKind.String || !AddressRange.TryParse(item.GetString()!, out range, out problem))
+            return false;
+
+        if (range.IsTooWideToBlock)
+            problem = $"{range} terlalu lebar, paling lebar /8 untuk IPv4 dan /16 untuk IPv6";
+        return !range.IsTooWideToBlock;
     }
 
     public void Reject(string key, string message) => problems.Add(new ConfigProblem(LocationOf(key), message));

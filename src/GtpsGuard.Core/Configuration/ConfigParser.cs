@@ -7,7 +7,10 @@ namespace GtpsGuard.Configuration;
 
 public static partial class ConfigParser
 {
-    private const int MaxGamePorts = 16;
+    private const int MaxPorts = 16;
+    private const int MaxAddresses = 5_000;
+    private const int MaxBanSteps = 10;
+    private const int MaxBanMinutes = 30 * 24 * 60;
 
     private const string BackslashHint =
         @"garis miring terbalik harus ditulis dua kali, contoh ""C:\\logs"". Bisa juga memakai ""C:/logs""";
@@ -72,7 +75,22 @@ public static partial class ConfigParser
             Mode = root.Choice("mode", defaults.Mode, Modes, "Mode protect belum tersedia di versi ini"),
             Game = root.Section("game", game => new GameConfig
             {
-                UdpPorts = game.Ports("udpPorts", defaults.Game.UdpPorts, MaxGamePorts, rdpPorts)
+                UdpPorts = game.Ports("udpPorts", defaults.Game.UdpPorts, MaxPorts, rdpPorts)
+            }),
+            Web = root.Section("web", web => new WebConfig
+            {
+                Ports = web.Ports("ports", defaults.Web.Ports, MaxPorts, rdpPorts)
+            }),
+            UdpFilter = root.Section("udpFilter", filter => ReadUdpFilter(filter, defaults.UdpFilter)),
+            Access = root.Section("access", access => new AccessConfig
+            {
+                Whitelist = access.Addresses("whitelist", MaxAddresses),
+                Blacklist = access.Addresses("blacklist", MaxAddresses)
+            }),
+            Ban = root.Section("ban", ban => new BanConfig
+            {
+                Minutes = ban.RisingIntegers("minutes", defaults.Ban.Minutes, MaxBanSteps, MaxBanMinutes),
+                ForgetAfterHours = ban.Integer("forgetAfterHours", defaults.Ban.ForgetAfterHours, 1, 720)
             }),
             Monitor = root.Section("monitor", monitor => new MonitorConfig
             {
@@ -86,6 +104,15 @@ public static partial class ConfigParser
             Logging = root.Section("logging", logging => ReadLogging(logging, defaults.Logging))
         };
     }
+
+    private static UdpFilterConfig ReadUdpFilter(ConfigSection filter, UdpFilterConfig defaults) => new()
+    {
+        Enabled = filter.Boolean("enabled", defaults.Enabled),
+        PacketsPerSecondPerIp = filter.Integer("packetsPerSecondPerIp", defaults.PacketsPerSecondPerIp, 100, 1_000_000),
+        KilobytesPerSecondPerIp = filter.Integer("kilobytesPerSecondPerIp", defaults.KilobytesPerSecondPerIp, 50, 1_000_000),
+        NewPlayersPerSecond = filter.Integer("newPlayersPerSecond", defaults.NewPlayersPerSecond, 5, 10_000),
+        NewPlayersPerSecondPerIp = filter.Integer("newPlayersPerSecondPerIp", defaults.NewPlayersPerSecondPerIp, 1, 1_000)
+    };
 
     private static UdpAttackConfig ReadUdpAttack(ConfigSection udp, UdpAttackConfig defaults) => new()
     {
