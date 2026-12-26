@@ -4,8 +4,6 @@ namespace GtpsGuard.Filtering;
 
 public readonly record struct SourceLimits(double PacketsPerSecond, double BytesPerSecond, double ConnectionsPerSecond);
 
-public readonly record struct RefusedSource(ClientAddress Address, long Packets);
-
 // dipakai satu thread saja, makanya gak ada lock
 public sealed class SourceBuckets
 {
@@ -33,31 +31,13 @@ public sealed class SourceBuckets
         slot.Connections = Refill(slot.Connections, limits.ConnectionsPerSecond, seconds);
 
         if (slot.Packets < 1 || slot.Bytes < bytes || (isNewConnection && slot.Connections < 1))
-        {
-            slot.Refused++;
             return false;
-        }
 
         slot.Packets--;
         slot.Bytes -= bytes;
         if (isNewConnection)
             slot.Connections--;
         return true;
-    }
-
-    public IReadOnlyList<RefusedSource> TakeMostRefused(int count)
-    {
-        var top = new List<RefusedSource>();
-        foreach (ref var slot in _slots.AsSpan())
-        {
-            if (slot.Refused == 0)
-                continue;
-
-            top.Add(new RefusedSource(slot.Address, slot.Refused));
-            slot.Refused = 0;
-        }
-
-        return [.. top.OrderByDescending(t => t.Packets).Take(count)];
     }
 
     private static double Refill(double tokens, double perSecond, double seconds) =>
@@ -89,6 +69,5 @@ public sealed class SourceBuckets
         public double Packets;
         public double Bytes;
         public double Connections;
-        public long Refused;
     }
 }

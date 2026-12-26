@@ -1,5 +1,6 @@
 using GtpsGuard.Filtering;
 using GtpsGuard.Net;
+using GtpsGuard.Tests.Support;
 using Microsoft.Extensions.Time.Testing;
 
 namespace GtpsGuard.Tests.Filtering;
@@ -289,14 +290,14 @@ public class FlowTableTests
         Connect(Player(1));
         var now = _time.GetTimestamp();
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 10_000; i++)
+        Assert.Equal(0, Allocation.Of(() =>
         {
-            _flows.NoteReply(Player(1), now);
-            _flows.Find(Player(1))!.NoteHeard(now);
-        }
-
-        Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
+            for (var i = 0; i < 10_000; i++)
+            {
+                _flows.NoteReply(Player(1), now);
+                _flows.Find(Player(1))!.NoteHeard(now);
+            }
+        }));
     }
 
     private static FlowKey Player(int number) => new(new ClientAddress((UInt128)(number + 1) << 70), 5000, GamePort);

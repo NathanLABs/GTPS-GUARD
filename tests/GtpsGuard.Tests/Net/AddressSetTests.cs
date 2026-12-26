@@ -1,4 +1,5 @@
 using GtpsGuard.Net;
+using GtpsGuard.Tests.Support;
 
 namespace GtpsGuard.Tests.Net;
 
@@ -74,13 +75,12 @@ public class AddressSetTests
     {
         var set = Set([.. Enumerable.Range(0, 1000).Select(i => $"10.{i / 256}.{i % 256}.0/30")]);
         var address = Address("10.1.7.2");
-        set.Contains(address);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 1000; i++)
-            set.Contains(address);
-
-        Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
+        Assert.Equal(0, Allocation.Of(() =>
+        {
+            for (var i = 0; i < 1000; i++)
+                set.Contains(address);
+        }));
     }
 
     private static List<AddressRange> RandomRanges(Random random, int count) =>

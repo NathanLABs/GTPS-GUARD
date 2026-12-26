@@ -1,5 +1,6 @@
 using GtpsGuard.Filtering;
 using GtpsGuard.Net;
+using GtpsGuard.Tests.Support;
 using Microsoft.Extensions.Time.Testing;
 
 namespace GtpsGuard.Tests.Filtering;
@@ -101,13 +102,12 @@ public class SourceBucketsTests
     {
         var limits = Limits;
         var now = _time.GetTimestamp();
-        _buckets.TryTake(new ClientAddress(1), 60, isNewConnection: false, now, limits);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 300_000; i++)
-            _buckets.TryTake(new ClientAddress((UInt128)i * 7_919), 60, isNewConnection: false, now, limits);
-
-        Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
+        Assert.Equal(0, Allocation.Of(() =>
+        {
+            for (var i = 0; i < 300_000; i++)
+                _buckets.TryTake(new ClientAddress((UInt128)i * 7_919), 60, isNewConnection: false, now, limits);
+        }));
     }
 
     [Fact]
@@ -138,20 +138,6 @@ public class SourceBucketsTests
         }
 
         Assert.Equal(201, passed, tolerance: 1.0);
-    }
-
-    [Fact]
-    public void Most_refused_addresses_are_listed_once()
-    {
-        CountPassed("192.0.2.1", attempts: 1_200);
-        CountPassed("192.0.2.2", attempts: 5_200);
-        CountPassed("192.0.2.3", attempts: 10);
-        CountPassed("192.0.2.4", attempts: 201);
-
-        var top = _buckets.TakeMostRefused(2);
-
-        Assert.Equal([("192.0.2.2", 5_000L), ("192.0.2.1", 1_000L)], top.Select(t => (t.Address.ToString(), t.Packets)));
-        Assert.Empty(_buckets.TakeMostRefused(2));
     }
 
     private int CountPassed(string address, int attempts, int bytes = 60) =>
