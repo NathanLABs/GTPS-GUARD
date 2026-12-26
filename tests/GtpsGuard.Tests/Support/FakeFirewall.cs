@@ -1,0 +1,40 @@
+using System.Collections.Concurrent;
+using GtpsGuard.Firewall;
+
+namespace GtpsGuard.Tests.Support;
+
+internal sealed class FakeFirewall : IFirewall
+{
+    public ConcurrentDictionary<string, FirewallRule> Rules { get; } = [];
+
+    public ConcurrentQueue<string> Calls { get; } = [];
+
+    public string? Refuse { get; set; }
+
+    public FirewallState State { get; set; } =
+        new(500, new Dictionary<string, bool> { ["Public"] = true }, IsManagedByPolicy: false);
+
+    public IReadOnlyList<string> ListNames() => [.. Rules.Keys];
+
+    public FirewallState ReadState() => State;
+
+    public void Write(FirewallRule rule)
+    {
+        Calls.Enqueue($"tulis {rule.Name}");
+        Check(rule.Name);
+        Rules[rule.Name] = rule;
+    }
+
+    public void Delete(string name)
+    {
+        Calls.Enqueue($"hapus {name}");
+        Check(name);
+        Rules.TryRemove(name, out _);
+    }
+
+    private void Check(string name)
+    {
+        if (name == Refuse || Refuse == "*")
+            throw new UnauthorizedAccessException("ditolak");
+    }
+}

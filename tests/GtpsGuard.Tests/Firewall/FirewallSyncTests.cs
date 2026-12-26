@@ -63,13 +63,13 @@ public class FirewallSyncTests
     public void One_refused_rule_does_not_hold_up_the_others_and_is_tried_again()
     {
         _firewall.Refuse = "GTPSGuard_Ban_UDP_01";
-        _sync.Apply([Rule(1, "192.0.2.1"), Rule(2, "192.0.2.2")]);
+        Assert.False(_sync.Apply([Rule(1, "192.0.2.1"), Rule(2, "192.0.2.2")]));
 
         Assert.Equal(["GTPSGuard_Ban_UDP_02"], _firewall.Rules.Keys);
         Assert.Contains("GTPSGuard_Ban_UDP_01", Assert.Single(_logger.MessagesAt(LogLevel.Error)));
 
         _firewall.Refuse = null;
-        _sync.Apply([Rule(1, "192.0.2.1"), Rule(2, "192.0.2.2")]);
+        Assert.True(_sync.Apply([Rule(1, "192.0.2.1"), Rule(2, "192.0.2.2")]));
 
         Assert.Equal(2, _firewall.Rules.Count);
     }
@@ -91,35 +91,4 @@ public class FirewallSyncTests
 
     private static FirewallRule Rule(int number, string addresses) =>
         new($"GTPSGuard_Ban_UDP_{number:00}", FirewallProtocol.Udp, "17091", addresses);
-
-    private sealed class FakeFirewall : IFirewall
-    {
-        public Dictionary<string, FirewallRule> Rules { get; } = [];
-
-        public List<string> Calls { get; } = [];
-
-        public string? Refuse { get; set; }
-
-        public IReadOnlyList<string> ListNames() => [.. Rules.Keys];
-
-        public void Write(FirewallRule rule)
-        {
-            Calls.Add($"tulis {rule.Name}");
-            Check(rule.Name);
-            Rules[rule.Name] = rule;
-        }
-
-        public void Delete(string name)
-        {
-            Calls.Add($"hapus {name}");
-            Check(name);
-            Rules.Remove(name);
-        }
-
-        private void Check(string name)
-        {
-            if (name == Refuse)
-                throw new UnauthorizedAccessException("ditolak");
-        }
-    }
 }

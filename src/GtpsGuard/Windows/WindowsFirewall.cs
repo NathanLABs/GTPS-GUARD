@@ -6,8 +6,6 @@ using GtpsGuard.Net;
 
 namespace GtpsGuard.Windows;
 
-internal sealed record FirewallState(int RuleCount, IReadOnlyDictionary<string, bool> ProfilesInUse, bool IsManagedByPolicy);
-
 internal sealed class WindowsFirewall : IFirewall
 {
     private const string Description =
