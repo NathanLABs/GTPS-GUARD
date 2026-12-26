@@ -90,7 +90,7 @@ internal sealed class GameTraffic : IDisposable
 
     private void CountPassing()
     {
-        var packets = new byte[PacketPump.BufferSize];
+        var packets = new byte[PacketReader.BufferSize];
         var addresses = new PacketAddress[PacketSieve.MostPackets];
         try
         {

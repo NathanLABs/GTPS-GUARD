@@ -13,6 +13,8 @@ internal sealed class FakePort : IPacketPort
 
     public bool RefusesToClose { get; set; }
 
+    public Exception? StopError { get; set; }
+
     public bool IsReleased { get; private set; }
 
     public bool IsStopped => _incoming.IsAddingCompleted;
@@ -47,13 +49,21 @@ internal sealed class FakePort : IPacketPort
 
     public void StopReceiving()
     {
+        if (StopError is { } error)
+            throw error;
+
         if (!IsStopped)
             _incoming.CompleteAdding();
     }
 
     public void Dispose()
     {
-        StopReceiving();
-        IsReleased = !RefusesToClose;
+        // yang macet pas ditutup gak nolong siapa-siapa, harus StopReceiving duluan
+        if (RefusesToClose)
+            return;
+
+        if (!IsStopped)
+            _incoming.CompleteAdding();
+        IsReleased = true;
     }
 }

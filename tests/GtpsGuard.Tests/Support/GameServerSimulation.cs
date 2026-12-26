@@ -11,6 +11,7 @@ internal sealed class GameServerSimulation
 {
     private const double GiveUpAfter = 31.5;
     private const double OneWay = 0.05;
+    private const double TimeToAnswer = 0.02;
 
     private static readonly double[] ResendTimes = [0, 0.5, 1.5, 3.5, 7.5, 15.5];
 
@@ -84,7 +85,8 @@ internal sealed class GameServerSimulation
         At(_now + GiveUpAfter, () => _waitingForAnswer.Remove(player));
     });
 
-    public void Attack(double perSecond, double seconds, Func<int, FlowKey> pickSender, bool isGarbage = false)
+    public void Attack(
+        double perSecond, double seconds, Func<int, FlowKey> pickSender, bool isGarbage = false, double after = 0)
     {
         var sent = 0;
         void Send()
@@ -99,13 +101,19 @@ internal sealed class GameServerSimulation
                 At(_now + 1 / perSecond, Send);
         }
 
-        At(_now, Send);
+        At(_now + after, Send);
     }
 
     private void SendConnect(FlowKey sender)
     {
+        if (Passes(_connect, sender))
+            At(_now + TimeToAnswer, () => AcceptConnect(sender));
+    }
+
+    private void AcceptConnect(FlowKey sender)
+    {
         // connectID sama = enet anggap kiriman ulang
-        if (!Passes(_connect, sender) || _slots.ContainsKey(sender) || _slots.Count >= _slotCount)
+        if (_slots.ContainsKey(sender) || _slots.Count >= _slotCount)
             return;
 
         _slots[sender] = false;

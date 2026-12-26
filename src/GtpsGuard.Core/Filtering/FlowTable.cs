@@ -9,6 +9,7 @@ public sealed class FlowTable
     private const double TimeToLearn = 10;
     private const double LongestLag = 0.25;
     private const double LongestWithoutSweep = 5;
+    private const double LongestWithoutReply = 5;
     private const double HalfOpenLifetime = 32;
     private const double IdleAfter = 5;
     private const double ForgetAfter = 60;
@@ -30,6 +31,7 @@ public sealed class FlowTable
     private long _watchingSince;
     private long _lagTicks;
     private long _sweptAt;
+    private long _repliedAt;
     private long _regularsCheckedAt;
 
     public FlowTable(TimeProvider time, int capacity = 20_000, int mostRegulars = 20_000)
@@ -60,6 +62,7 @@ public sealed class FlowTable
             && !_isFull
             && SecondsBetween(since, now) >= TimeToLearn
             && SecondsBetween(Volatile.Read(ref _sweptAt), now) < LongestWithoutSweep
+            && SecondsBetween(Volatile.Read(ref _repliedAt), now) < LongestWithoutReply
             && Volatile.Read(ref _lagTicks) < LongestLag * TimeSpan.TicksPerSecond;
     }
 
@@ -73,6 +76,9 @@ public sealed class FlowTable
 
     public void NoteReply(in FlowKey key, long sentAt)
     {
+        // server yang ada pemainnya balas terus. kalau sepi, bisa jadi balasannya yang gak kelihatan
+        Volatile.Write(ref _repliedAt, sentAt);
+
         if (!_flows.TryGetValue(key, out var flow))
         {
             Add(key, sentAt);

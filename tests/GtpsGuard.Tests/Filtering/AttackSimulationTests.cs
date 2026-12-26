@@ -25,6 +25,20 @@ public class AttackSimulationTests
     }
 
     [Fact]
+    public void Most_players_get_in_between_bursts_that_outrun_the_answers_of_the_server()
+    {
+        var server = new GameServerSimulation(slots: 128);
+        PlayersWhileAttacked(server, () =>
+        {
+            // 600 permintaan dalam 5 ms, diulang setengah detik kemudian, lalu lagi begitu slotnya lepas
+            foreach (var start in new[] { 0, 0.5, 32, 32.5 })
+                server.Attack(120_000, seconds: 0.005, i => GameServerSimulation.Sender(1_000_000 + i), after: start);
+        });
+
+        Assert.InRange(server.Connected, server.Arrived * 0.9, server.Arrived);
+    }
+
+    [Fact]
     public void Same_attack_locks_players_out_without_the_filter()
     {
         var server = new GameServerSimulation(slots: 128, isProtected: false);

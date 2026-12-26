@@ -24,6 +24,7 @@ public sealed class UdpFilter
     private Exception? _lastError;
     private TokenBucket _calm;
     private TokenBucket _repeated;
+    private TokenBucket _trickle;
     private TokenBucket _regulars;
     private long _listedAt;
     private int _secondsSinceFade;
@@ -126,13 +127,15 @@ public sealed class UdpFilter
         // server ngulang jawabannya sendiri, jadi connect kedua gak perlu diterusin
         if (isConnect)
         {
-            return flow.TryReconnect(now) && (isAllowed || TryTakeShared(packet.Source, length, true, rules, now))
-                ? Verdict.Newcomer
-                : Verdict.MustRetry;
+            var mayReconnect = flow.TryReconnect(now)
+                && (isAllowed || (TryTakeShared(packet.Source, length, true, rules, now)
+                    && flow.Usage.TryReconnect(rules.ConnectionsPerIp, now, _secondsPerTick)));
+            return mayReconnect ? Verdict.Newcomer : Verdict.MustRetry;
         }
 
         return flow.TryTakeOwnPacket(now)
-            || (flow.IsProven && (isAllowed || TryTakeShared(packet.Source, length, false, rules, now)))
+            || ((flow.IsProven || !_flows.IsReliable(now))
+                && (isAllowed || TryTakeShared(packet.Source, length, false, rules, now)))
                 ? Verdict.Player
                 : Verdict.TooFast;
     }
@@ -146,35 +149,44 @@ public sealed class UdpFilter
         if (!isAllowed && !TryTakeShared(key.Address, length, true, rules, now))
             return Verdict.TooFast;
 
-        if (_flows.UsageOf(key.Address) is { } usage
-            && (usage.HalfOpen >= HalfOpenPerIp || (!isAllowed && usage.Connections >= rules.ConnectionsPerIp)))
+        // yang setengah jadi megang slot server 30 detik, jadi itu yang dibatasi
+        var isReliable = _flows.IsReliable(now);
+        var busy = rules.Slots / 10;
+        var full = rules.Slots / 4;
+
+        var isTrusted = isAllowed || _flows.IsRegular(key.Address);
+        if (isReliable && _flows.UsageOf(key.Address) is { } usage
+            && (usage.HalfOpen >= (isTrusted ? full : HalfOpenPerIp)
+                || (!isAllowed && usage.Connections >= rules.ConnectionsPerIp)))
             return Verdict.TooManyConnections;
 
-        if (isAllowed || _flows.IsRegular(key.Address))
-            return TryTake(ref _regulars, perSecond: 300, now) ? Verdict.Newcomer : Verdict.ServerBusy;
+        // isi embernya ikut jumlah slot, soalnya hitungan baru naik setelah server sempat jawab
+        if (isTrusted)
+            return TryTake(ref _regulars, perSecond: 300, full, now) ? Verdict.Newcomer : Verdict.ServerBusy;
 
-        // yang setengah jadi megang slot server 30 detik, jadi itu yang dibatasi, bukan lajunya
-        var isReliable = _flows.IsReliable(now);
-        var halfOpen = _flows.HalfOpenOn(key.GamePort);
-        if (isReliable && halfOpen >= rules.Slots / 4)
-            return Verdict.ServerBusy;
+        var halfOpen = isReliable ? _flows.HalfOpenOn(key.GamePort) : 0;
+        if (halfOpen >= full)
+        {
+            // tetap dibuka sedikit, kalau ditutup total satu semburan cukup buat ngunci login 30 detik
+            var mayTrickle = halfOpen < rules.Slots / 2 && attempt == ConnectAttempt.Repeated
+                && TryTake(ref _trickle, perSecond: rules.Slots / 128.0, most: 2, now);
+            return mayTrickle ? Verdict.Newcomer : Verdict.ServerBusy;
+        }
 
-        var isCalm = isReliable
-            ? halfOpen < rules.Slots / 10 && TryTake(ref _calm, perSecond: 300, now)
-            : TryTake(ref _calm, perSecond: 30, now);
-        if (isCalm)
+        if (halfOpen < busy && TryTake(ref _calm, perSecond: isReliable ? 300 : 30, busy, now))
             return Verdict.Newcomer;
 
-        return attempt == ConnectAttempt.Repeated && TryTake(ref _repeated, perSecond: isReliable ? 1_000 : 90, now)
-            ? Verdict.Newcomer
-            : Verdict.MustRetry;
+        return attempt == ConnectAttempt.Repeated
+            && TryTake(ref _repeated, perSecond: isReliable ? 1_000 : 90, full, now)
+                ? Verdict.Newcomer
+                : Verdict.MustRetry;
     }
 
     private bool TryTakeShared(ClientAddress address, int length, bool isNewConnection, FilterRules rules, long now) =>
         _sources.TryTake(address.Network, length, isNewConnection, now, rules.Limits);
 
-    private bool TryTake(ref TokenBucket bucket, double perSecond, long now) =>
-        bucket.TryTake(perSecond, most: perSecond * 2, now, _secondsPerTick);
+    private bool TryTake(ref TokenBucket bucket, double perSecond, int most, long now) =>
+        bucket.TryTake(perSecond, most, now, _secondsPerTick);
 
     private void ListLoudest(long now)
     {

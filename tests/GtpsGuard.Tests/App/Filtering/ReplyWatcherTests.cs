@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using GtpsGuard.Filtering;
 using GtpsGuard.Net;
 using GtpsGuard.Tests.Support;
@@ -46,11 +47,11 @@ public class ReplyWatcherTests
     public async Task Knowledge_is_only_trusted_while_someone_is_watching()
     {
         var running = Task.Run(Watcher().Run, TestContext.Current.CancellationToken);
-        while (_flows.Players is null)
-            await Task.Delay(1, TestContext.Current.CancellationToken);
+        await Until(() => _flows.Players is not null);
         _time.Advance(TimeSpan.FromSeconds(11));
         _flows.Sweep(_time.GetTimestamp());
-        Assert.True(_flows.IsReliable(_time.GetTimestamp()));
+        _port.Deliver(_time.GetTimestamp(), Reply("203.0.113.1", 5000));
+        await Until(() => _flows.IsReliable(_time.GetTimestamp()));
 
         _port.StopReceiving();
         await running;
@@ -62,21 +63,42 @@ public class ReplyWatcherTests
     public async Task Falling_behind_is_noticed()
     {
         var running = Task.Run(Watcher().Run, TestContext.Current.CancellationToken);
-        while (_flows.Players is null)
-            await Task.Delay(1, TestContext.Current.CancellationToken);
+        await Until(() => _flows.Players is not null);
         _time.Advance(TimeSpan.FromSeconds(11));
         _flows.Sweep(_time.GetTimestamp());
         var old = _time.GetTimestamp() - _time.TimestampFrequency / 2;
 
-        _port.Deliver(old, Reply("203.0.113.1", 5000));
-        while (_flows.IsReliable(_time.GetTimestamp()))
-            await Task.Delay(1, TestContext.Current.CancellationToken);
         _port.Deliver(_time.GetTimestamp(), Reply("203.0.113.1", 5000));
-        while (!_flows.IsReliable(_time.GetTimestamp()))
-            await Task.Delay(1, TestContext.Current.CancellationToken);
+        await Until(() => _flows.IsReliable(_time.GetTimestamp()));
+        _port.Deliver(old, Reply("203.0.113.1", 5000));
+        await Until(() => !_flows.IsReliable(_time.GetTimestamp()));
+        _port.Deliver(_time.GetTimestamp(), Reply("203.0.113.1", 5000));
+        await Until(() => _flows.IsReliable(_time.GetTimestamp()));
 
         _port.StopReceiving();
         await running;
+    }
+
+    [Fact]
+    public void Short_hiccups_do_not_end_the_watch()
+    {
+        for (var i = 0; i < 99; i++)
+            _port.Fail(new Win32Exception(1450));
+        _port.Deliver(_time.GetTimestamp(), Reply("203.0.113.1", 5000));
+
+        RunToEnd();
+
+        Assert.NotNull(_flows.Find(Key("203.0.113.1", 5000)));
+    }
+
+    private static async Task Until(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        while (!condition())
+        {
+            Assert.True(DateTime.UtcNow < deadline, "Kondisi tidak tercapai dalam 20 detik.");
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+        }
     }
 
     private void RunToEnd()

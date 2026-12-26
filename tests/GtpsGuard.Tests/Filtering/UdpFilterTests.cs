@@ -24,7 +24,7 @@ public class UdpFilterTests
         _filter = new UdpFilter(_flows, _time) { Rules = FilterRules.From(Config, AddressSet.Empty, AddressSet.Empty) };
         _flows.StartWatching(_time.GetTimestamp());
         _time.Advance(TimeSpan.FromSeconds(11));
-        _flows.Sweep(_time.GetTimestamp());
+        KeepServerBusy();
     }
 
     [Fact]
@@ -205,9 +205,69 @@ public class UdpFilterTests
     {
         _filter.Rules = FilterRules.From(Config, Set(Player), AddressSet.Empty);
         for (var port = 5000; port < 5200; port++)
+        {
+            _time.Advance(TimeSpan.FromMilliseconds(10));
             Join(Player, port);
+        }
 
         Assert.Equal(200, _flows.UsageOf(Address(Player))!.Connections);
+    }
+
+    [Fact]
+    public void Reconnecting_from_the_same_ports_does_not_get_around_the_limit_per_address()
+    {
+        for (var port = 5000; port < 5030; port++)
+        {
+            _time.Advance(TimeSpan.FromMilliseconds(120));
+            Join(Player, port);
+        }
+
+        var passed = 0;
+        for (var second = 0; second < 600; second++)
+        {
+            _time.Advance(TimeSpan.FromSeconds(1));
+            for (var port = 5000; port < 5030; port++)
+            {
+                Reply(Player, port);
+                if (Send(Player, EnetPackets.Connect(), port) == Verdict.Newcomer)
+                    passed++;
+            }
+
+            KeepServerBusy();
+        }
+
+        // sekali jatah 30, lalu satu per menit
+        Assert.InRange(passed, 30, 41);
+    }
+
+    [Fact]
+    public void Burst_of_requests_is_stopped_before_the_server_has_answered_a_single_one()
+    {
+        var first = Enumerable.Range(0, 5_000).Count(i => Send(Nobody(i), EnetPackets.Connect()) == Verdict.Newcomer);
+        _time.Advance(TimeSpan.FromSeconds(0.5));
+        var second = Enumerable.Range(0, 5_000).Count(i => Send(Nobody(i), EnetPackets.Connect()) == Verdict.Newcomer);
+
+        Assert.Equal(10, first);
+        Assert.Equal(35, second);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Known_address_is_not_locked_out_by_ten_fake_requests_in_its_name(bool isAllowed)
+    {
+        if (isAllowed)
+            _filter.Rules = FilterRules.From(Config, Set(Player), AddressSet.Empty);
+        else
+            PlayForAMinute(Player);
+
+        for (var port = 6000; port < 6010; port++)
+            Reply(Player, port);
+
+        Assert.Equal(Verdict.Newcomer, Send(Player, EnetPackets.Connect(), port: 7000));
+        for (var port = 6010; port < 6030; port++)
+            Reply(Player, port);
+        Assert.Equal(Verdict.TooManyConnections, Send(Player, EnetPackets.Connect(), port: 7001));
     }
 
     [Fact]
@@ -226,11 +286,26 @@ public class UdpFilterTests
     public void Newcomers_are_held_back_when_a_quarter_of_the_slots_hangs_half_open()
     {
         OpenHalfway(25);
-
-        Send(Player, EnetPackets.Connect());
-        _time.Advance(TimeSpan.FromMilliseconds(500));
-
         Assert.Equal(Verdict.ServerBusy, Send(Player, EnetPackets.Connect()));
+
+        for (var i = 1_000; i < 1_100; i++)
+            Send(Nobody(i), EnetPackets.Connect());
+        _time.Advance(TimeSpan.FromMilliseconds(500));
+        var passed = Enumerable.Range(1_000, 100).Count(i => Send(Nobody(i), EnetPackets.Connect()) == Verdict.Newcomer);
+
+        Assert.Equal(2, passed);
+    }
+
+    [Fact]
+    public void Half_of_the_slots_is_never_given_to_unknown_senders()
+    {
+        OpenHalfway(50);
+
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Equal(Verdict.ServerBusy, Send(Player, EnetPackets.Connect()));
+            _time.Advance(TimeSpan.FromMilliseconds(500));
+        }
     }
 
     [Fact]
@@ -244,13 +319,7 @@ public class UdpFilterTests
     [Fact]
     public void Someone_who_played_before_gets_in_during_an_attack()
     {
-        for (var i = 0; i < 70; i++)
-        {
-            Reply(Player);
-            _time.Advance(TimeSpan.FromSeconds(1));
-            _flows.Sweep(_time.GetTimestamp());
-        }
-
+        PlayForAMinute(Player);
         OpenHalfway(30);
 
         Assert.Equal(Verdict.Newcomer, Send(Player, EnetPackets.Connect(), port: 9000));
@@ -273,9 +342,38 @@ public class UdpFilterTests
 
         var passed = Enumerable.Range(0, 5_000).Count(i => Send(Nobody(i), EnetPackets.Connect()) == Verdict.Newcomer);
 
-        Assert.Equal(60, passed);
+        Assert.Equal(10, passed);
         _time.Advance(TimeSpan.FromSeconds(0.5));
         Assert.Equal(Verdict.Newcomer, Send(Nobody(4_999), EnetPackets.Connect()));
+    }
+
+    [Fact]
+    public void Counts_that_cannot_be_trusted_hold_nobody_back()
+    {
+        OpenHalfway(25);
+        for (var port = 5000; port < 5010; port++)
+            Reply(Player, port);
+        Assert.Equal(Verdict.TooManyConnections, Send(Player, EnetPackets.Connect(), port: 7000));
+        Assert.Equal(Verdict.ServerBusy, Send("203.0.113.8", EnetPackets.Connect()));
+
+        _flows.StopWatching();
+
+        Assert.Equal(Verdict.Newcomer, Send(Player, EnetPackets.Connect(), port: 7001));
+        Assert.Equal(Verdict.Newcomer, Send("203.0.113.9", EnetPackets.Connect()));
+    }
+
+    [Fact]
+    public void Player_that_just_logged_in_is_not_worse_off_than_a_stranger_when_replies_cannot_be_read()
+    {
+        Send(Player, EnetPackets.Connect());
+        Reply(Player);
+        _flows.StopWatching();
+
+        for (var i = 0; i < 1_000; i++)
+        {
+            _time.Advance(TimeSpan.FromMilliseconds(10));
+            Assert.Equal(Verdict.Player, Send(Player, EnetPackets.Data()));
+        }
     }
 
     [Fact]
@@ -355,6 +453,24 @@ public class UdpFilterTests
             for (var i = 0; i < 20_000; i++)
                 _filter.Decide(packets[i % packets.Length], now, isEnforcing: true);
         }));
+    }
+
+    // server beneran selalu balas pemainnya tiap setengah detik
+    private void KeepServerBusy()
+    {
+        Reply("198.51.100.200", port: 9999);
+        Reply("198.51.100.200", port: 9999);
+        _flows.Sweep(_time.GetTimestamp());
+    }
+
+    private void PlayForAMinute(string address)
+    {
+        for (var i = 0; i < 70; i++)
+        {
+            Reply(address);
+            _time.Advance(TimeSpan.FromSeconds(1));
+            _flows.Sweep(_time.GetTimestamp());
+        }
     }
 
     private void OpenHalfway(int count)

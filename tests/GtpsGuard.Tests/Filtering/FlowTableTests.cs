@@ -168,11 +168,28 @@ public class FlowTableTests
 
         _flows.StartWatching(_time.GetTimestamp());
         Advance(9.9);
+        Reply(Player(1));
         Assert.False(IsReliable());
         Advance(0.2);
         Assert.True(IsReliable());
 
         _flows.StopWatching();
+        Assert.False(IsReliable());
+    }
+
+    [Fact]
+    public void Server_that_is_never_seen_replying_makes_the_knowledge_worthless()
+    {
+        _flows.StartWatching(_time.GetTimestamp());
+        for (var second = 0; second < 60; second++)
+            Advance(1);
+        Assert.False(IsReliable());
+
+        Reply(Player(1));
+        Assert.True(IsReliable());
+
+        for (var second = 0; second < 6; second++)
+            Advance(1);
         Assert.False(IsReliable());
     }
 
@@ -195,6 +212,7 @@ public class FlowTableTests
         Assert.True(IsReliable());
 
         _time.Advance(TimeSpan.FromSeconds(6));
+        Reply(Player(1));
         Assert.False(IsReliable());
 
         Sweep();
@@ -208,6 +226,7 @@ public class FlowTableTests
         flows.StartWatching(_time.GetTimestamp());
         _time.Advance(TimeSpan.FromSeconds(20));
         flows.Sweep(_time.GetTimestamp());
+        flows.NoteReply(Player(0), _time.GetTimestamp());
         Assert.True(flows.IsReliable(_time.GetTimestamp()));
         for (var i = 0; i < 9; i++)
             flows.NoteReply(Player(i), _time.GetTimestamp());
@@ -217,9 +236,9 @@ public class FlowTableTests
 
         _time.Advance(TimeSpan.FromSeconds(40));
         flows.Sweep(_time.GetTimestamp());
+        flows.NoteReply(Player(7), _time.GetTimestamp());
 
         Assert.True(flows.IsReliable(_time.GetTimestamp()));
-        flows.NoteReply(Player(7), _time.GetTimestamp());
         Assert.NotNull(flows.Find(Player(7)));
     }
 
@@ -333,6 +352,7 @@ public class FlowTableTests
     {
         _flows.StartWatching(_time.GetTimestamp());
         _time.Advance(TimeSpan.FromSeconds(11));
+        Reply(Player(99));
         Sweep();
     }
 

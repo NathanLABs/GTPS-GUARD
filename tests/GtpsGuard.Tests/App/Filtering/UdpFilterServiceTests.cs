@@ -1,3 +1,4 @@
+using System.Net;
 using GtpsGuard.Configuration;
 using GtpsGuard.Filtering;
 using GtpsGuard.Tests.Support;
@@ -65,8 +66,9 @@ public sealed class UdpFilterServiceTests : IAsyncLifetime
         await _service.StartAsync(Cancelled);
         await Until(() => _host.Status.State == FilterState.Blocking);
         var port = _driver.Latest;
+        var address = IPAddress.Parse("203.0.113.1");
         for (var i = 1; i <= 50; i++)
-            port.Deliver(Packets.Udp($"203.0.113.{i}", 5000, EnetPackets.Connect()));
+            port.Deliver(Packets.IPv4(address, address, new byte[i], protocol: 1));
 
         await _service.StopAsync(Cancelled);
 
@@ -192,6 +194,20 @@ public sealed class UdpFilterServiceTests : IAsyncLifetime
 
         Assert.True(_driver.History[0].Port.IsReleased);
         await Until(() => _host.Status.State == FilterState.Blocking);
+    }
+
+    [Fact]
+    public async Task Port_is_closed_even_when_the_driver_refuses_to_stop_reading()
+    {
+        _isProtecting = true;
+        _driver.Prepare = port => port.StopError = new EntryPointNotFoundException("WinDivertShutdown");
+        await _service.StartAsync(Cancelled);
+        await Until(() => _host.Status.State == FilterState.Blocking);
+
+        _isProtecting = false;
+        await Until(() => _driver.History.Count >= 2);
+
+        Assert.True(_driver.History[0].Port.IsReleased);
     }
 
     [Fact]

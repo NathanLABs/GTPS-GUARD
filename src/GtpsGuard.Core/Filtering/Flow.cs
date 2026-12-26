@@ -12,12 +12,17 @@ public sealed class AddressUsage
 {
     private int _connections;
     private int _halfOpen;
+    private TokenBucket _reconnects;
 
     public int Connections => Volatile.Read(ref _connections);
 
     public int HalfOpen => Volatile.Read(ref _halfOpen);
 
     internal int Flows { get; set; }
+
+    // enet ngasih slot baru tiap connect walau port-nya sama, jadi satu ip dijatah juga
+    internal bool TryReconnect(int most, long now, double secondsPerTick) =>
+        _reconnects.TryTake(perSecond: 1 / 60.0, most, now, secondsPerTick);
 
     internal void Change(int connections, int halfOpen)
     {

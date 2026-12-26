@@ -1,21 +1,16 @@
-using System.ComponentModel;
-
 namespace GtpsGuard.Filtering;
 
 internal sealed class PacketPump
 {
-    public const int BufferSize = 512 * 1024;
-
     private const int MostFailuresInARow = 100;
 
     private readonly IPacketPort _port;
     private readonly UdpFilterHost _host;
     private readonly TimeProvider _time;
     private readonly bool _isEnforcing;
-    private readonly KeepPacket _keep;
+    private readonly PacketReader _reader;
     private readonly PacketSieve _sieve = new();
-    private readonly byte[] _packets = GC.AllocateUninitializedArray<byte>(BufferSize, pinned: true);
-    private readonly PacketAddress[] _addresses = GC.AllocateArray<PacketAddress>(PacketSieve.MostPackets, pinned: true);
+    private readonly KeepPacket _keep;
 
     private long _now;
     private long _awaySince;
@@ -27,6 +22,7 @@ internal sealed class PacketPump
         _host = host;
         _time = time;
         _isEnforcing = isEnforcing;
+        _reader = new PacketReader(port);
         _keep = (packet, _) => !filter.Decide(packet, _now, _isEnforcing).IsDropped() || !_isEnforcing;
         _awaySince = time.GetTimestamp();
     }
@@ -38,17 +34,17 @@ internal sealed class PacketPump
     public void Run()
     {
         var sendFailuresInARow = 0;
-        while (Receive(out var length) is var count and > 0)
+        while (Read(out var length) is var count and > 0)
         {
             _now = _time.GetTimestamp();
-            if (_addresses[0].Timestamp is var arrivedAt and not 0)
+            if (_reader.Addresses[0].Timestamp is var arrivedAt and not 0)
                 _host.NoteDelay(_time.GetElapsedTime(arrivedAt, _now));
 
-            var kept = _sieve.Sift(_packets.AsSpan(0, length), _addresses, count, _keep, out length);
+            var kept = _sieve.Sift(_reader.Packets.AsSpan(0, length), _reader.Addresses, count, _keep, out length);
             if (!_isEnforcing || kept == 0)
                 continue;
 
-            if (_port.Send(_packets.AsSpan(0, length), _addresses.AsSpan(0, kept)))
+            if (_port.Send(_reader.Packets.AsSpan(0, length), _reader.Addresses.AsSpan(0, kept)))
             {
                 sendFailuresInARow = 0;
                 continue;
@@ -61,27 +57,16 @@ internal sealed class PacketPump
         }
     }
 
-    private int Receive(out int length)
+    private int Read(out int length)
     {
-        for (var failures = 0; ; failures++)
+        Volatile.Write(ref _awaySince, 0);
+        try
         {
-            try
-            {
-                Volatile.Write(ref _awaySince, 0);
-                return _port.Receive(_packets, _addresses, out length);
-            }
-            catch (Win32Exception) when (failures < MostFailuresInARow)
-            {
-            }
-            catch (ObjectDisposedException)
-            {
-                length = 0;
-                return 0;
-            }
-            finally
-            {
-                Volatile.Write(ref _awaySince, _time.GetTimestamp());
-            }
+            return _reader.Read(out length);
+        }
+        finally
+        {
+            Volatile.Write(ref _awaySince, _time.GetTimestamp());
         }
     }
 }
