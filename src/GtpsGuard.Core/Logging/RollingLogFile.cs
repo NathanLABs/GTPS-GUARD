@@ -74,12 +74,9 @@ public sealed partial class RollingLogFile(Func<LogFileOptions> readOptions, Tim
             .OrderByDescending(f => f.Date)
             .ThenByDescending(f => f.Number)
             .ToList();
-        if (others.Count == 0)
-            return;
 
-        // jam server bisa loncat, jadi umurnya dihitung dari log terakhir
-        var newest = others[0].Date.AddDays(1);
-        var oldestDate = (newest < _date ? newest : _date).AddDays(-options.RetentionDays);
+        // jam server bisa loncat, jadi yang dihitung berapa hari yang ada lognya
+        var expired = others.Select(f => f.Date).Where(d => d != _date).Distinct().Skip(options.RetentionDays).ToHashSet();
 
         // sisain tempat buat 1 file penuh
         var room = options.MaxTotalBytes - options.MaxFileBytes;
@@ -88,7 +85,7 @@ public sealed partial class RollingLogFile(Func<LogFileOptions> readOptions, Tim
         foreach (var file in others)
         {
             kept += file.Length;
-            if (file.Date < oldestDate || kept > room)
+            if (expired.Contains(file.Date) || kept > room)
                 TryDelete(file.Path);
         }
     }

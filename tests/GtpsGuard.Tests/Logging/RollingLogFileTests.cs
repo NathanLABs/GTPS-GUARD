@@ -157,6 +157,7 @@ public sealed class RollingLogFileTests : IDisposable
         CreateFile("gtps-guard-2026-01-01.log", 10);
         CreateFile("gtps-guard-2026-01-02.log", 10);
         CreateFile("gtps-guard-2026-12-24.log", 10);
+        _options = _options with { RetentionDays = 1 };
         using (new FileStream(_folder.PathOf("gtps-guard-2026-01-01.log"), FileMode.Open, FileAccess.Read, FileShare.None))
             Write(Open(), "baru");
 
@@ -165,7 +166,22 @@ public sealed class RollingLogFileTests : IDisposable
     }
 
     [Fact]
-    public void Clock_that_jumps_ahead_for_a_moment_does_not_wipe_the_history()
+    public void Days_without_a_log_do_not_count()
+    {
+        CreateFile("gtps-guard-2026-10-01.log", 10);
+        CreateFile("gtps-guard-2026-10-02.log", 10);
+        CreateFile("gtps-guard-2026-12-24.log", 10);
+        _options = _options with { RetentionDays = 2 };
+
+        Write(Open(), "baru");
+
+        Assert.Equal(
+            ["gtps-guard-2026-10-02.log", "gtps-guard-2026-12-24.log", "gtps-guard-2026-12-25.log"],
+            FileNames());
+    }
+
+    [Fact]
+    public void Clock_that_is_wrong_for_a_while_does_not_wipe_the_history()
     {
         foreach (var day in new[] { 22, 23, 24 })
             CreateFile($"gtps-guard-2026-12-{day}.log", 10);
@@ -173,9 +189,11 @@ public sealed class RollingLogFileTests : IDisposable
         Write(log, "normal");
 
         _time.SetUtcNow(new DateTimeOffset(2027, 6, 1, 3, 0, 0, TimeSpan.Zero));
-        Write(log, "jam salah");
+        Write(log, "jam salah", new string('x', 990));
+        _time.Advance(TimeSpan.FromDays(1));
+        Write(log, "masih salah");
 
-        Assert.Equal(5, FileNames().Count());
+        Assert.Equal(7, FileNames().Count());
         Assert.Contains("gtps-guard-2026-12-22.log", FileNames());
     }
 
