@@ -13,11 +13,11 @@ public sealed class UdpFilter
     private readonly SourceBuckets _sources;
     private readonly ConnectMemory _connects;
     private readonly TopSources _dropped = new();
-    private readonly long[] _counts = new long[Enum.GetValues<Verdict>().Length];
+    private readonly long[] _counts;
     private readonly double _secondsPerTick;
     private readonly long _ticksPerSecond;
 
-    private FilterRules _rules = FilterRules.From(new GuardConfig(), AddressSet.Empty, AddressSet.Empty);
+    private FilterRules _rules;
     private IReadOnlyList<TopSource> _loudest = [];
     private Exception? _lastError;
     private TokenBucket _calm;
@@ -26,8 +26,11 @@ public sealed class UdpFilter
     private long _listedAt;
     private int _secondsSinceFade;
 
-    public UdpFilter(FlowTable flows, TimeProvider time)
+    // previous diisi kalau thread filter yang lama macet, biar hitungannya nyambung
+    public UdpFilter(FlowTable flows, TimeProvider time, UdpFilter? previous = null)
     {
+        _counts = previous?._counts ?? new long[Enum.GetValues<Verdict>().Length];
+        _rules = previous?.Rules ?? FilterRules.From(new GuardConfig(), AddressSet.Empty, AddressSet.Empty);
         _flows = flows;
         _sources = new SourceBuckets(time);
         _connects = new ConnectMemory(time);
