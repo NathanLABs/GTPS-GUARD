@@ -13,6 +13,7 @@ public sealed class ModeControllerTests : IDisposable
     private readonly ListLogger<ModeController> _logger = new();
 
     private GuardConfig _config = new();
+    private DateTimeOffset _configWrittenAt;
     private StateStore _state;
     private ModeController _modes;
 
@@ -120,12 +121,28 @@ public sealed class ModeControllerTests : IDisposable
         Restart();
         _modes.Switch(GuardMode.Monitor);
 
-        _config = new GuardConfig { Mode = GuardMode.Monitor };
+        EditConfig(GuardMode.Monitor);
         Restart();
-        _config = new GuardConfig { Mode = GuardMode.Protect };
+        EditConfig(GuardMode.Protect);
         Restart();
 
         Assert.Equal(GuardMode.Protect, _modes.Current);
+    }
+
+    [Fact]
+    public void Panic_wins_over_a_mode_that_was_written_earlier_but_never_loaded()
+    {
+        EditConfig(GuardMode.Protect);
+        var edited = _config;
+        _config = new GuardConfig { Mode = GuardMode.Monitor };
+        Pass(TimeSpan.FromSeconds(5));
+        _modes.Switch(GuardMode.Monitor);
+
+        _config = edited;
+        Restart();
+        Assert.Equal(GuardMode.Monitor, _modes.Current);
+        Restart();
+        Assert.Equal(GuardMode.Monitor, _modes.Current);
     }
 
     [Fact]
@@ -280,6 +297,7 @@ public sealed class ModeControllerTests : IDisposable
 
         Assert.Equal(GuardMode.Protect, _modes.Current);
         Assert.Contains("config.state.json", Assert.Single(_logger.MessagesAt(LogLevel.Warning)));
+        Assert.NotNull(_modes.SaveProblem);
     }
 
     private void Pass(TimeSpan duration, int? players = null)
@@ -289,6 +307,13 @@ public sealed class ModeControllerTests : IDisposable
             _time.Advance(TimeSpan.FromSeconds(1));
             _modes.Tick(players);
         }
+    }
+
+    private void EditConfig(GuardMode mode)
+    {
+        _time.Advance(TimeSpan.FromSeconds(1));
+        _config = new GuardConfig { Mode = mode };
+        _configWrittenAt = _time.GetUtcNow();
     }
 
     private void Reload(GuardConfig changed)
@@ -302,6 +327,6 @@ public sealed class ModeControllerTests : IDisposable
     private void Restart()
     {
         _state = StateStore.Open(_folder.PathOf("config.state.json"), out _);
-        _modes = new ModeController(() => _config, _state, _time, _logger);
+        _modes = new ModeController(() => _config, _configWrittenAt, _state, _time, _logger);
     }
 }

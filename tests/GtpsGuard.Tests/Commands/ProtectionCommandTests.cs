@@ -22,12 +22,13 @@ public sealed class ProtectionCommandTests : IDisposable
 
     private GuardConfig _config = new();
     private IReadOnlyList<string> _stillBlocking = [];
+    private string _trouble = "";
 
     public ProtectionCommandTests()
     {
         _state = StateStore.Open(_folder.PathOf("config.state.json"), out _);
         _bans = new BanList(() => _config.Ban, _time);
-        _modes = new ModeController(() => _config, _state, _time, new ListLogger<ModeController>());
+        _modes = new ModeController(() => _config, default, _state, _time, new ListLogger<ModeController>());
         _access = new AccessRules(() => _config, _state, _bans);
     }
 
@@ -98,6 +99,30 @@ public sealed class ProtectionCommandTests : IDisposable
         Assert.Null(_modes.ConfirmTimeLeft);
 
         Assert.Contains("sudah", Confirm());
+    }
+
+    [Fact]
+    public void Protection_that_does_not_work_cannot_be_confirmed()
+    {
+        _trouble = "filter UDP tidak jalan: driver tidak ada. Salin drivernya";
+        Assert.Contains("driver tidak ada", Mode("protect"));
+
+        var answer = Confirm();
+
+        Assert.Contains("Belum bisa dikonfirmasi", answer);
+        Assert.Contains("driver tidak ada", answer);
+        Assert.NotNull(_modes.ConfirmTimeLeft);
+    }
+
+    [Fact]
+    public void Choices_that_cannot_be_saved_are_admitted()
+    {
+        Directory.CreateDirectory(_folder.PathOf("config.state.json"));
+
+        Assert.Contains("hilang setelah restart", Mode("protect"));
+        Assert.Contains("hilang setelah restart", Confirm());
+        Assert.Contains("hilang setelah restart", Panic());
+        Assert.Contains("hilang setelah restart", Mode("monitor"));
     }
 
     [Fact]
@@ -232,6 +257,30 @@ public sealed class ProtectionCommandTests : IDisposable
         Assert.Contains("tidak ada di whitelist", Whitelist("remove", "192.0.2.1"));
     }
 
+    [Fact]
+    public void Whitelist_names_the_wider_entry_that_still_covers_an_address()
+    {
+        _config = new GuardConfig { Access = new AccessConfig { Whitelist = [Range("192.0.2.5")] } };
+        _access.Refresh();
+        Whitelist("add", "203.0.113.0/24");
+
+        Assert.Contains("203.0.113.0/24", Whitelist("remove", "203.0.113.7"));
+
+        _state.Change(s => s with { Whitelist = [.. s.Whitelist, Range("192.0.2.5")] });
+        Assert.Contains("access.whitelist", Whitelist("remove", "192.0.2.5"));
+        Assert.DoesNotContain(Range("192.0.2.5"), _state.Current.Whitelist);
+    }
+
+    [Fact]
+    public void Network_is_only_allowed_when_all_of_it_is()
+    {
+        Whitelist("add", "198.51.100.0");
+        Whitelist("add", "198.51.100.255");
+
+        Assert.DoesNotContain("sudah ada", Whitelist("add", "198.51.100.0/24"));
+        Assert.Contains("sudah ada", Whitelist("add", "198.51.100.9"));
+    }
+
     [Theory]
     [InlineData("add")]
     [InlineData("add", "203.0.113")]
@@ -269,9 +318,9 @@ public sealed class ProtectionCommandTests : IDisposable
     }
 
     private string Mode(params string[] arguments) =>
-        new ModeCommand(_modes, new ProtectGate(_modes, () => _checks)).Execute(arguments);
+        new ModeCommand(_modes, new ProtectGate(_modes, () => _checks), () => _trouble).Execute(arguments);
 
-    private string Confirm() => new ConfirmCommand(_modes).Execute([]);
+    private string Confirm() => new ConfirmCommand(_modes, () => _trouble).Execute([]);
 
     private string Panic() =>
         new PanicCommand(_modes, _bans, () => _stillBlocking, patience: TimeSpan.FromMilliseconds(50)).Execute([]);

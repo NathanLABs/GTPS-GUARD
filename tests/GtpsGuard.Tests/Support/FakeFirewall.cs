@@ -13,6 +13,8 @@ internal sealed class FakeFirewall : IFirewall
 
     public Exception? Error { get; set; }
 
+    public Action? WhileWriting { get; set; }
+
     public FirewallState State { get; set; } =
         new(500, new Dictionary<string, bool> { ["Public"] = true }, IsManagedByPolicy: false);
 
@@ -23,6 +25,7 @@ internal sealed class FakeFirewall : IFirewall
     public void Write(FirewallRule rule)
     {
         Calls.Enqueue($"tulis {rule.Name}");
+        WhileWriting?.Invoke();
         Check(rule.Name);
         Rules[rule.Name] = rule;
     }

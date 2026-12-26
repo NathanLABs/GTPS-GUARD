@@ -8,14 +8,16 @@ internal sealed record LoopPlan(string Filter, PortFlags Flags);
 internal sealed record PacketLoop(Action Run, Func<TimeSpan>? ReadTimeAway = null);
 
 internal abstract class PacketLoopService(
-    IPacketDriver driver, Action kill, TimeProvider time, ILogger logger, TimeSpan? firstPause)
+    IPacketDriver driver, Action kill, TimeProvider time, ILogger logger, TimeSpan? firstPause, TimeSpan? healthyAfter = null)
     : SupervisedService(time, logger)
 {
     private static readonly TimeSpan CheckEvery = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan LongestPause = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan TimeToFinish = TimeSpan.FromSeconds(1);
 
+    private readonly TimeProvider _time = time;
     private readonly TimeSpan _firstPause = firstPause ?? TimeSpan.FromSeconds(5);
+    private readonly TimeSpan _healthyAfter = healthyAfter ?? LongestPause;
 
     // null = gak perlu jalan
     protected abstract LoopPlan? ReadPlan();
@@ -49,6 +51,7 @@ internal abstract class PacketLoopService(
                 continue;
             }
 
+            var startedAt = _time.GetTimestamp();
             try
             {
                 await RunLoopAsync(plan, stopping);
@@ -56,6 +59,9 @@ internal abstract class PacketLoopService(
             }
             catch (Exception error)
             {
+                if (_time.GetElapsedTime(startedAt) > _healthyAfter)
+                    pause = _firstPause;
+
                 OnFailed(error);
                 for (var waited = TimeSpan.Zero; waited < pause && IsWanted(plan, stopping); waited += CheckEvery)
                     await Wait(CheckEvery, stopping);
@@ -98,11 +104,17 @@ internal abstract class PacketLoopService(
         }
         finally
         {
-            port.StopReceiving();
-            if (!stuck.Task.IsCompleted)
-                await Task.WhenAny(running, Task.Delay(TimeToFinish, CancellationToken.None));
-            port.Dispose();
-            OnClosed();
+            try
+            {
+                port.StopReceiving();
+                if (!stuck.Task.IsCompleted)
+                    await Task.WhenAny(running, Task.Delay(TimeToFinish, CancellationToken.None));
+            }
+            finally
+            {
+                port.Dispose();
+                OnClosed();
+            }
         }
 
         if (running.IsCompleted)

@@ -27,7 +27,7 @@ public sealed class ProtectionServiceTests : IDisposable
         var state = StateStore.Open(_folder.PathOf("state.json"), out _);
         _host = new UdpFilterHost(_time);
         _bans = new BanList(() => _config.Ban, _time);
-        _modes = new ModeController(() => _config, state, _time, new ListLogger<ModeController>());
+        _modes = new ModeController(() => _config, default, state, _time, new ListLogger<ModeController>());
         _service = new ProtectionService(
             _host, new AccessRules(() => _config, state, _bans), _modes, _bans,
             () => new FirewallStatus(0, IsEffective: true), () => _config, _time, _logger);
@@ -84,6 +84,22 @@ public sealed class ProtectionServiceTests : IDisposable
 
         Pass(1);
         Assert.Equal(0, _service.ReadSnapshot().DroppedPerSecond);
+    }
+
+    [Fact]
+    public void Counts_start_over_when_the_mode_changes()
+    {
+        for (var i = 0; i < 50; i++)
+            Send("203.0.113.7", [], isEnforcing: false);
+        Pass(1);
+        Assert.Equal(50, _service.ReadSnapshot().Counts.Dropped);
+
+        _modes.Switch(GuardMode.Protect);
+        Assert.Equal(0, _service.ReadSnapshot().Counts.Seen);
+        Send("203.0.113.7", []);
+        Pass(1);
+
+        Assert.Equal(1, _service.ReadSnapshot().Counts.Dropped);
     }
 
     [Fact]

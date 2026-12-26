@@ -27,7 +27,7 @@ public sealed class FirewallServiceTests : IAsyncLifetime
         _access = new AccessRules(() => _config, StateStore.Open(_folder.PathOf("state.json"), out _), _bans);
         _service = new FirewallService(
             _firewall, _access, () => _config, () => _isProtecting, () => _rdpPorts, TimeProvider.System, _logger,
-            writeEvery: TimeSpan.FromMilliseconds(400));
+            writeEvery: TimeSpan.FromMilliseconds(400), lookEvery: TimeSpan.FromMilliseconds(600));
     }
 
     private static CancellationToken Cancelled => TestContext.Current.CancellationToken;
@@ -166,6 +166,43 @@ public sealed class FirewallServiceTests : IAsyncLifetime
 
         _firewall.Error = null;
         await Until(() => _firewall.Rules.Count == 2 && _service.Status.Problem.Length == 0);
+    }
+
+    [Fact]
+    public async Task Service_never_calls_itself_done_while_rules_are_still_being_written()
+    {
+        Ban("203.0.113.7");
+        using var isWriting = new ManualResetEventSlim();
+        using var mayGoOn = new ManualResetEventSlim();
+        _firewall.WhileWriting = () =>
+        {
+            isWriting.Set();
+            mayGoOn.Wait(TimeSpan.FromSeconds(20));
+        };
+        _isProtecting = true;
+        await _service.StartAsync(Cancelled);
+        await Until(() => isWriting.IsSet);
+
+        _isProtecting = false;
+        await Task.Delay(300, Cancelled);
+        Assert.False(_service.IsClear);
+
+        mayGoOn.Set();
+        await Until(() => _service.IsClear);
+        Assert.Empty(_firewall.Rules);
+    }
+
+    [Fact]
+    public async Task Rules_deleted_by_someone_else_come_back()
+    {
+        Ban("203.0.113.7");
+        _isProtecting = true;
+        await _service.StartAsync(Cancelled);
+        await Until(() => _service.Status.Rules == 2);
+
+        _firewall.Rules.Clear();
+
+        await Until(() => _firewall.Rules.Count == 2);
     }
 
     [Fact]

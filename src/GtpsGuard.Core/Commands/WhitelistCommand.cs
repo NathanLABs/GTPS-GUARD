@@ -38,7 +38,7 @@ public sealed class WhitelistCommand(StateStore state, AccessRules access, Func<
         if (target.IsTooWideToBlock)
             return $"{target} terlalu lebar. Paling lebar /8 untuk IPv4 dan /16 untuk IPv6.";
 
-        if (access.Current.Allowed.Contains(target.First) && access.Current.Allowed.Contains(target.Last))
+        if (access.Current.Allowed.Covers(target))
             return $"{target} sudah ada di whitelist.";
 
         if (state.Current.Whitelist.Count >= MostAddresses)
@@ -49,12 +49,17 @@ public sealed class WhitelistCommand(StateStore state, AccessRules access, Func<
 
     private string Remove(AddressRange target)
     {
-        if (state.Current.Whitelist.Contains(target))
-            return Save(s => s with { Whitelist = [.. s.Whitelist.Where(r => r != target)] }, $"{target} dikeluarkan dari whitelist.");
-
-        return readConfig().Access.Whitelist.Contains(target)
-            ? $"{target} ditulis di access.whitelist di file pengaturan. Hapus dari sana, lalu ketik reload."
+        var answer = state.Current.Whitelist.Contains(target)
+            ? Save(s => s with { Whitelist = [.. s.Whitelist.Where(r => r != target)] }, $"{target} dikeluarkan dari whitelist.")
             : $"{target} tidak ada di whitelist.";
+
+        bool Covers(AddressRange range) => range.Contains(target.First) && range.Contains(target.Last);
+        if (state.Current.Whitelist.Where(Covers).Select(r => (AddressRange?)r).FirstOrDefault() is { } wider)
+            return $"{answer} Tapi alamat ini ikut {wider}, ketik whitelist remove {wider} untuk mengeluarkannya.";
+
+        return readConfig().Access.Whitelist.Any(Covers)
+            ? $"{answer} Tapi alamat ini ada di access.whitelist di file pengaturan. Hapus dari sana, lalu ketik reload."
+            : answer;
     }
 
     private string Save(Func<GuardState, GuardState> change, string answer)

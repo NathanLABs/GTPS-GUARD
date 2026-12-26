@@ -30,7 +30,8 @@ public sealed class ModeController
     private int? _players;
 
     public ModeController(
-        Func<GuardConfig> readConfig, StateStore state, TimeProvider time, ILogger<ModeController> logger)
+        Func<GuardConfig> readConfig, DateTimeOffset configWrittenAt, StateStore state, TimeProvider time,
+        ILogger<ModeController> logger)
     {
         _readConfig = readConfig;
         _state = state;
@@ -39,8 +40,14 @@ public sealed class ModeController
 
         // yang diputuskan paling akhir yang menang: perintah atau config
         var configured = readConfig().Mode;
-        if (state.Current is { ChosenMode: not null } saved && saved.ConfigModeThen != configured)
-            Save(s => s with { ChosenMode = null });
+        if (state.Current is { ChosenMode: { } chosen } saved && saved.ConfigModeThen != configured)
+        {
+            Save(s => s with
+            {
+                ChosenMode = configWrittenAt > saved.ChosenAt ? null : chosen,
+                ConfigModeThen = configured
+            });
+        }
 
         var mode = state.Current.ChosenMode ?? configured;
         _current = state.IsDamaged ? GuardMode.Monitor : mode;
@@ -48,6 +55,9 @@ public sealed class ModeController
     }
 
     public GuardMode Current => _current;
+
+    // null = pilihan terakhir tersimpan, jadi masih ada setelah restart
+    public ConfigProblem? SaveProblem { get; private set; }
 
     public TimeSpan? ConfirmTimeLeft
     {
@@ -128,7 +138,7 @@ public sealed class ModeController
     {
         // ganti dulu baru simpan, biar panic gak nunggu disk
         _current = mode;
-        Save(state => state with { ChosenMode = mode, ConfigModeThen = _readConfig().Mode });
+        Save(state => state with { ChosenMode = mode, ConfigModeThen = _readConfig().Mode, ChosenAt = _time.GetUtcNow() });
         AskIfNotConfirmed();
     }
 
@@ -162,7 +172,8 @@ public sealed class ModeController
 
     private void Save(Func<GuardState, GuardState> change)
     {
-        if (_state.Change(change) is { } problem)
-            _logger.LogWarning("Keadaan tidak bisa disimpan: {Problem}", problem);
+        SaveProblem = _state.Change(change);
+        if (SaveProblem is not null)
+            _logger.LogWarning("Keadaan tidak bisa disimpan: {Problem}", SaveProblem);
     }
 }

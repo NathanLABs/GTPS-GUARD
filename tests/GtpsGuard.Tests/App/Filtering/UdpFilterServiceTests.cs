@@ -18,7 +18,7 @@ public sealed class UdpFilterServiceTests : IAsyncLifetime
 
     public UdpFilterServiceTests() => _service = new UdpFilterService(
         _driver, _host, () => _config, () => _isProtecting, () => Interlocked.Increment(ref _kills),
-        TimeProvider.System, _logger, firstPause: TimeSpan.FromMilliseconds(300));
+        TimeProvider.System, _logger, firstPause: TimeSpan.FromMilliseconds(300), healthyAfter: TimeSpan.FromMilliseconds(500));
 
     private static CancellationToken Cancelled => TestContext.Current.CancellationToken;
 
@@ -130,6 +130,33 @@ public sealed class UdpFilterServiceTests : IAsyncLifetime
         await Until(() => _host.Status.State == FilterState.Blocking, TimeSpan.FromSeconds(1.2));
 
         Assert.Equal(attempts + 1, _driver.Attempts);
+    }
+
+    [Fact]
+    public async Task Pause_is_short_again_after_the_filter_ran_well_for_a_while()
+    {
+        _driver.Prepare = port => _ = Task.Delay(700).ContinueWith(_ => port.StopReceiving(), TaskScheduler.Default);
+        await _service.StartAsync(Cancelled);
+
+        // tiap putus cuma nunggu 300 ms lagi, gak makin lama
+        await Until(() => _driver.History.Count == 5, TimeSpan.FromSeconds(7));
+    }
+
+    [Fact]
+    public async Task Server_replies_are_watched_as_soon_as_the_driver_works_again()
+    {
+        var replies = new ReplyWatchService(
+            _driver, _host, () => _config, TimeProvider.System, new ListLogger<ReplyWatchService>(),
+            firstPause: TimeSpan.FromMinutes(1));
+        _driver.Error = new DriverException("drivernya tidak ada", "salin drivernya");
+        await replies.StartAsync(Cancelled);
+        await _service.StartAsync(Cancelled);
+        await Until(() => _driver.Attempts >= 2);
+        Assert.Null(_host.Flows.Players);
+
+        _driver.Error = null;
+        await Until(() => _host.Flows.Players is not null, TimeSpan.FromSeconds(5));
+        await replies.StopAsync(Cancelled);
     }
 
     [Fact]

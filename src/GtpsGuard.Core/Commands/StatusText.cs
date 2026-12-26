@@ -24,8 +24,8 @@ public static class StatusText
         {
             protection.Mode.ToString().ToUpperInvariant() + (protection switch
             {
-                { ConfirmTimeLeft: { } left } => $" (ketik confirm, sisa {Wording.Duration(left)})",
                 { Filter.State: FilterState.Failed } when isProtecting => " (filter UDP tidak jalan)",
+                { ConfirmTimeLeft: { } left } => $" (ketik confirm, sisa {Wording.Duration(left)})",
                 _ => ""
             })
         };

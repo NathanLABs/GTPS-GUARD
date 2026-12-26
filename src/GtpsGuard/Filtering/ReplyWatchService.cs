@@ -14,7 +14,7 @@ internal sealed class ReplyWatchService(
     protected override LoopPlan? ReadPlan()
     {
         var config = readConfig();
-        if (!config.UdpFilter.Enabled)
+        if (!config.UdpFilter.Enabled || !host.IsDriverUsable)
             return null;
 
         var ports = string.Join(" or ", config.Game.UdpPorts.Select(port => $"udp.SrcPort == {port}"));
@@ -32,8 +32,7 @@ internal sealed class ReplyWatchService(
 
     protected override void OnFailed(Exception error)
     {
-        // kalau drivernya yang bermasalah, filternya sudah lapor
-        if (error is DriverException || error.Message == _lastProblem)
+        if (error.Message == _lastProblem)
             return;
 
         _lastProblem = error.Message;

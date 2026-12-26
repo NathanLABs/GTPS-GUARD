@@ -14,6 +14,7 @@ internal sealed class ProtectionService(
     : SupervisedService(time, logger)
 {
     private readonly TimeProvider _time = time;
+    private readonly Lock _modeLock = new();
 
     private FilterCounts _countsAtSummary = FilterCounts.None;
     private long _sendFailuresAtSummary;
@@ -23,10 +24,11 @@ internal sealed class ProtectionService(
     private double _droppedPerSecond;
     private Exception? _lastFilterError;
     private long _queueDelay;
+    private (GuardMode Mode, FilterCounts Counts) _modeStart = (modes.Current, FilterCounts.None);
     private long? _delayReportedAt;
 
     public ProtectionSnapshot ReadSnapshot() => new(
-        modes.Current, modes.ConfirmTimeLeft, host.Status, host.Filter.ReadCounts(),
+        modes.Current, modes.ConfirmTimeLeft, host.Status, ReadCountsOfThisMode(),
         Volatile.Read(ref _droppedPerSecond), new TimeSpan(Volatile.Read(ref _queueDelay)), host.Flows.Players, host.Filter.LoudestDropped, bans.Active.Count, readFirewall());
 
     public void Tick()
@@ -37,6 +39,7 @@ internal sealed class ProtectionService(
         host.Flows.Sweep(now);
         modes.Tick(host.Flows.Players);
 
+        ReadCountsOfThisMode();
         MeasureDropRate(now);
         ReportFilterError();
         ReportDelay(now);
@@ -52,6 +55,18 @@ internal sealed class ProtectionService(
             Tick();
         }
         while (await timer.WaitForNextTickAsync(stopping));
+    }
+
+    // angka dari masa monitor jangan ikut disebut "dibuang" begitu protect menyala
+    private FilterCounts ReadCountsOfThisMode()
+    {
+        lock (_modeLock)
+        {
+            var counts = host.Filter.ReadCounts();
+            if (_modeStart.Mode != modes.Current)
+                _modeStart = (modes.Current, counts);
+            return counts.Since(_modeStart.Counts);
+        }
     }
 
     private void MeasureDropRate(long now)

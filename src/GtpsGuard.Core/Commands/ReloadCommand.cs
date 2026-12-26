@@ -30,8 +30,17 @@ public sealed class ReloadCommand(
 
         logger.LogInformation("Pengaturan baru dari {File} sudah dipakai", file);
         access.Refresh();
-        return $"Pengaturan baru sudah dipakai.{details}{FollowMode(modeBefore)}{ConfirmNote()}";
+        return $"Pengaturan baru sudah dipakai.{details}{FollowMode(modeBefore)}{ModeNote()}{ConfirmNote()}";
     }
+
+    private string ModeNote() => (config.Current.Mode, modes.Current) switch
+    {
+        (GuardMode.Protect, GuardMode.Monitor) =>
+            $"{Environment.NewLine}Mode tetap monitor walau di file tertulis protect. Ketik mode protect untuk menyalakannya.",
+        (GuardMode.Monitor, GuardMode.Protect) =>
+            $"{Environment.NewLine}Mode tetap protect, karena itu yang terakhir Anda pilih lewat perintah.",
+        _ => ""
+    };
 
     private string FollowMode(GuardMode modeBefore)
     {

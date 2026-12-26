@@ -10,8 +10,6 @@ namespace GtpsGuard.Firewall;
 internal sealed class FirewallService : SupervisedService
 {
     private static readonly TimeSpan CheckEvery = TimeSpan.FromMilliseconds(100);
-    private static readonly TimeSpan ReadStateEvery = TimeSpan.FromMinutes(1);
-
     private readonly IFirewall _firewall;
     private readonly FirewallSync _sync;
     private readonly AccessRules _access;
@@ -21,6 +19,7 @@ internal sealed class FirewallService : SupervisedService
     private readonly TimeProvider _time;
     private readonly ILogger<FirewallService> _logger;
     private readonly TimeSpan _writeEvery;
+    private readonly TimeSpan _lookEvery;
 
     private FirewallStatus _status = new(Rules: 0, IsEffective: true);
     private Wanted? _written;
@@ -28,12 +27,13 @@ internal sealed class FirewallService : SupervisedService
     private long? _stateReadAt;
     private bool _isEffective = true;
     private bool _isStarted;
+    private volatile bool _isClear;
     private string _lastError = "";
 
     public FirewallService(
         IFirewall firewall, AccessRules access, Func<GuardConfig> readConfig, Func<bool> isProtecting,
         Func<IReadOnlySet<int>> readRdpPorts, TimeProvider time, ILogger<FirewallService> logger,
-        TimeSpan? writeEvery = null)
+        TimeSpan? writeEvery = null, TimeSpan? lookEvery = null)
         : base(time, logger)
     {
         _firewall = firewall;
@@ -45,9 +45,13 @@ internal sealed class FirewallService : SupervisedService
         _time = time;
         _logger = logger;
         _writeEvery = writeEvery ?? TimeSpan.FromSeconds(5);
+        _lookEvery = lookEvery ?? TimeSpan.FromMinutes(1);
     }
 
     public FirewallStatus Status => Volatile.Read(ref _status);
+
+    // sudah lihat mode monitor dan gak ada aturan yang tersisa
+    public bool IsClear => _isClear;
 
     protected override async Task RunAsync(CancellationToken stopping)
     {
@@ -104,10 +108,14 @@ internal sealed class FirewallService : SupervisedService
             _isStarted = true;
         }
 
-        if (_stateReadAt is not { } readAt || _time.GetElapsedTime(readAt) >= ReadStateEvery)
+        if (_stateReadAt is not { } readAt || _time.GetElapsedTime(readAt) >= _lookEvery)
         {
             _isEffective = _firewall.ReadState().IsEffective;
             _stateReadAt = _time.GetTimestamp();
+
+            // misalnya ada yang klik Restore Defaults di Windows Firewall
+            if (_sync.ForgetMissing())
+                _written = null;
             Report();
         }
 
@@ -117,8 +125,11 @@ internal sealed class FirewallService : SupervisedService
             // melepas gak pakai nunggu, kecuali yang barusan gagal
             if (_written is not null || (_sync.Count > 0 && isDue))
                 RemoveAll();
+            _isClear = _sync.Count == 0;
             return;
         }
+
+        _isClear = false;
 
         var config = _readConfig();
         var wanted = new Wanted(_access.Current.Blocked, config.Game.UdpPorts, config.Web.Ports);

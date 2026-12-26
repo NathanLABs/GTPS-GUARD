@@ -5,8 +5,8 @@ namespace GtpsGuard.Filtering;
 
 internal sealed class UdpFilterService(
     IPacketDriver driver, UdpFilterHost host, Func<GuardConfig> readConfig, Func<bool> isProtecting, Action kill,
-    TimeProvider time, ILogger<UdpFilterService> logger, TimeSpan? firstPause = null)
-    : PacketLoopService(driver, kill, time, logger, firstPause)
+    TimeProvider time, ILogger<UdpFilterService> logger, TimeSpan? firstPause = null, TimeSpan? healthyAfter = null)
+    : PacketLoopService(driver, kill, time, logger, firstPause, healthyAfter)
 {
     private readonly TimeProvider _time = time;
     private string _lastProblem = "";
@@ -41,12 +41,14 @@ internal sealed class UdpFilterService(
             logger.LogInformation("Filter UDP jalan lagi");
 
         _lastProblem = "";
+        host.IsDriverUsable = true;
         host.Status = new FilterStatus(plan.Flags == PortFlags.Divert ? FilterState.Blocking : FilterState.Watching);
     }
 
     protected override void OnFailed(Exception error)
     {
         var solution = (error as DriverException)?.Solution ?? "";
+        host.IsDriverUsable = false;
         host.Status = new FilterStatus(FilterState.Failed, error.Message, solution);
 
         // dicoba terus, tapi gak usah ditulis berulang-ulang

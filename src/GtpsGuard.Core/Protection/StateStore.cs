@@ -12,6 +12,8 @@ public sealed record GuardState
 
     public GuardMode ConfigModeThen { get; init; }
 
+    public DateTimeOffset ChosenAt { get; init; }
+
     public string ConfirmedLimits { get; init; } = "";
 
     public IReadOnlyList<AddressRange> Whitelist { get; init; } = [];

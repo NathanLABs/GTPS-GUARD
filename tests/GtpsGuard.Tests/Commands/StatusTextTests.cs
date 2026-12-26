@@ -50,7 +50,11 @@ public class StatusTextTests
             StatusText.OneLine(Blocking with { ConfirmTimeLeft = TimeSpan.FromMinutes(4) }, Busy));
         Assert.StartsWith(
             "PROTECT (filter UDP tidak jalan) |",
-            StatusText.OneLine(Blocking with { Filter = new FilterStatus(FilterState.Failed, "rusak") }, Busy));
+            StatusText.OneLine(Blocking with
+            {
+                Filter = new FilterStatus(FilterState.Failed, "rusak"),
+                ConfirmTimeLeft = TimeSpan.FromMinutes(4)
+            }, Busy));
         Assert.StartsWith(
             "MONITOR |", StatusText.OneLine(Watching with { Filter = new FilterStatus(FilterState.Failed, "rusak") }, Busy));
     }

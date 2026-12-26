@@ -23,7 +23,8 @@ public sealed class BuiltInCommandTests : IDisposable
         WriteConfig("""{ "monitor": { "summaryMinutes": 7 } }""");
         _config = ConfigStore.Open(_folder.PathOf(FileName), () => new HashSet<int> { 3389 }).Store!;
         var state = StateStore.Open(_folder.PathOf("state.json"), out _);
-        _modes = new ModeController(() => _config.Current, state, TimeProvider.System, new ListLogger<ModeController>());
+        _modes = new ModeController(
+            () => _config.Current, default, state, TimeProvider.System, new ListLogger<ModeController>());
         _access = new AccessRules(() => _config.Current, state, new BanList(() => _config.Current.Ban, TimeProvider.System));
     }
 
@@ -78,6 +79,15 @@ public sealed class BuiltInCommandTests : IDisposable
         Assert.Contains("file tidak ada", answer);
         Assert.Equal(GuardMode.Monitor, _modes.Current);
         Assert.Equal(9, _config.Current.Monitor.SummaryMinutes);
+        Assert.Contains("tetap monitor", Reload());
+    }
+
+    [Fact]
+    public void Reload_says_when_the_mode_in_the_file_is_not_the_one_in_use()
+    {
+        _modes.Switch(GuardMode.Protect);
+
+        Assert.Contains("tetap protect", Reload());
     }
 
     [Fact]

@@ -3,7 +3,7 @@ using GtpsGuard.Protection;
 
 namespace GtpsGuard.Commands;
 
-public sealed class ModeCommand(ModeController modes, ProtectGate gate) : IGuardCommand
+public sealed class ModeCommand(ModeController modes, ProtectGate gate, Func<string> readFilterTrouble) : IGuardCommand
 {
     public string Name => "mode";
 
@@ -22,14 +22,21 @@ public sealed class ModeCommand(ModeController modes, ProtectGate gate) : IGuard
     private string UseMonitor()
     {
         modes.Switch(GuardMode.Monitor);
-        return "Mode monitor dipakai. Tidak ada yang diblokir.";
+        return $"Mode monitor dipakai. Tidak ada yang diblokir.{SaveNote(modes)}";
     }
 
     private string UseProtect()
     {
         var failed = gate.TryProtect();
-        return failed.Count == 0 ? $"Mode protect menyala.{ConfirmNote()}" : DescribeRefusal(failed);
+        if (failed.Count > 0)
+            return DescribeRefusal(failed);
+
+        var trouble = readFilterTrouble();
+        return $"Mode protect menyala{(trouble.Length > 0 ? $", tapi {trouble}" : "")}.{ConfirmNote()}{SaveNote(modes)}";
     }
+
+    internal static string SaveNote(ModeController modes) =>
+        modes.SaveProblem is { } problem ? $" Tapi pilihan ini hilang setelah restart, karena {problem}." : "";
 
     public static string DescribeRefusal(IEnumerable<CheckResult> failed) =>
         "Mode protect ditolak. Yang harus dibereskan dulu:"

@@ -7,6 +7,7 @@ internal sealed class UdpFilterHost
     private FilterStatus _status = new(FilterState.Starting);
     private long _sendFailures;
     private long _longestDelay;
+    private volatile bool _isDriverUsable;
 
     public UdpFilterHost(TimeProvider time)
     {
@@ -16,6 +17,13 @@ internal sealed class UdpFilterHost
     }
 
     public FlowTable Flows { get; }
+
+    // pembaca balasan baru buka driver setelah filternya berhasil duluan
+    public bool IsDriverUsable
+    {
+        get => _isDriverUsable;
+        set => _isDriverUsable = value;
+    }
 
     public long SendFailures => Volatile.Read(ref _sendFailures);
 

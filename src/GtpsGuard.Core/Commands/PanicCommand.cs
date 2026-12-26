@@ -32,7 +32,9 @@ public sealed class PanicCommand(
                 + " Kalau tetap begitu, tutup GTPS-GUARD.";
         }
 
-        var answer = "Semua pemblokiran sudah dimatikan. Mode monitor dipakai sampai Anda mengetik mode protect.";
+        var answer = modes.SaveProblem is null
+            ? "Semua pemblokiran sudah dimatikan. Mode monitor dipakai sampai Anda mengetik mode protect."
+            : $"Semua pemblokiran sudah dimatikan.{ModeCommand.SaveNote(modes)}";
         return bans.Active.Count is var count and > 0
             ? $"{answer} {count} ban masih tersimpan dan berlaku lagi begitu protect menyala, hapus dengan perintah unban."
             : answer;

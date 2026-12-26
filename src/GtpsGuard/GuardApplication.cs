@@ -101,8 +101,8 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
         var mode = modes.Current;
         logger.LogInformation("Mode {Mode}. Ketik help untuk melihat daftar perintah", StatusText.Mode(mode));
 
-        if (mode != config.Current.Mode)
-            logger.LogInformation("Mode itu pilihan terakhir lewat perintah, bukan dari {Path}", config.FilePath);
+        if (mode != config.Current.Mode && !state.IsDamaged)
+            logger.LogInformation("Itu mode yang terakhir dipakai. Di {Path} tertulis mode yang lain", config.FilePath);
 
         if (modes.ConfirmTimeLeft is { } left)
         {
@@ -145,7 +145,9 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
         .AddSingleton<IFirewall, WindowsFirewall>()
         .AddSingleton(new BanList(() => config.Current.Ban, _time))
         .AddSingleton<AccessRules>()
-        .AddSingleton<ModeController>()
+        .AddSingleton(s => new ModeController(
+            () => config.Current, File.GetLastWriteTimeUtc(config.FilePath), state, _time,
+            s.GetRequiredService<ILogger<ModeController>>()))
         .AddSingleton<Func<GuardMode>>(s => () => s.GetRequiredService<ModeController>().Current)
         .AddSingleton<Func<bool>>(s => () => s.GetRequiredService<ModeController>().Current == GuardMode.Protect)
         .AddSingleton(s => new ProtectionChecks(
@@ -188,8 +190,11 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
 
     private void AddCommands(IServiceCollection services, BackgroundLineWriter file, BackgroundLineWriter screen) => services
         .AddSingleton<IGuardCommand>(s => new StatusCommand(() => ReadStatus(s, file)))
-        .AddSingleton<IGuardCommand, ModeCommand>()
-        .AddSingleton<IGuardCommand, ConfirmCommand>()
+        .AddSingleton<IGuardCommand>(s => new ModeCommand(
+            s.GetRequiredService<ModeController>(), s.GetRequiredService<ProtectGate>(),
+            () => DescribeFilterTrouble(s, isStrict: false)))
+        .AddSingleton<IGuardCommand>(s => new ConfirmCommand(
+            s.GetRequiredService<ModeController>(), () => DescribeFilterTrouble(s, isStrict: true)))
         .AddSingleton<IGuardCommand>(s => new PanicCommand(
             s.GetRequiredService<ModeController>(), s.GetRequiredService<BanList>(), () => DescribeBlocking(s)))
         .AddSingleton<IGuardCommand, BanCommand>()
@@ -212,9 +217,24 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
         var left = new List<string>();
         if (services.GetRequiredService<UdpFilterHost>().Status.State == FilterState.Blocking)
             left.Add("filter UDP masih menyaring");
-        if (services.GetRequiredService<FirewallService>().Status.Rules is var rules and > 0)
-            left.Add($"{rules} aturan firewall belum terhapus");
+        if (!services.GetRequiredService<FirewallService>().IsClear)
+            left.Add("aturan firewall belum semuanya terhapus");
         return left;
+    }
+
+    private string DescribeFilterTrouble(IServiceProvider services, bool isStrict)
+    {
+        if (!config.Current.UdpFilter.Enabled)
+            return "";
+
+        var filter = services.GetRequiredService<UdpFilterHost>();
+        return filter.Status switch
+        {
+            { State: FilterState.Failed } failed => $"filter UDP tidak jalan: {failed.Problem}. {failed.Solution}".TrimEnd(),
+            { State: not FilterState.Blocking } when isStrict => "filter UDP masih disiapkan. Tunggu beberapa detik, lalu coba lagi",
+            _ when isStrict && filter.Flows.Players is null => "balasan server game belum terbaca. Tunggu beberapa detik, lalu coba lagi",
+            _ => ""
+        };
     }
 
     private GuardStatus ReadStatus(IServiceProvider services, BackgroundLineWriter file) => new(
