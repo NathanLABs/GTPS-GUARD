@@ -24,6 +24,7 @@ public class UdpFilterTests
         _filter = new UdpFilter(_flows, _time) { Rules = FilterRules.From(Config, AddressSet.Empty, AddressSet.Empty) };
         _flows.StartWatching(_time.GetTimestamp());
         _time.Advance(TimeSpan.FromSeconds(11));
+        _flows.Sweep(_time.GetTimestamp());
     }
 
     [Fact]

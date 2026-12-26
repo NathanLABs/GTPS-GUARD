@@ -48,7 +48,7 @@ public sealed class ProtectionCommandTests : IDisposable
     {
         var answer = Mode("protect");
 
-        Assert.Equal(GuardMode.Protect, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Protect, _modes.Current);
         Assert.Contains("confirm", answer);
         Assert.Contains("5 menit", answer);
     }
@@ -62,7 +62,7 @@ public sealed class ProtectionCommandTests : IDisposable
 
         var answer = Mode("protect");
 
-        Assert.Equal(GuardMode.Monitor, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Monitor, _modes.Current);
         Assert.Contains("ditolak", answer);
         Assert.Contains("file tidak ada", answer);
         Assert.Contains("salin filenya", answer);
@@ -78,14 +78,14 @@ public sealed class ProtectionCommandTests : IDisposable
 
         Mode("MONITOR");
 
-        Assert.Equal(GuardMode.Monitor, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Monitor, _modes.Current);
     }
 
     [Fact]
     public void Unknown_mode_changes_nothing()
     {
         Assert.Contains("mode protect", Mode("galak"));
-        Assert.Equal(GuardMode.Monitor, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Monitor, _modes.Current);
     }
 
     [Fact]
@@ -106,7 +106,7 @@ public sealed class ProtectionCommandTests : IDisposable
         _modes.Switch(GuardMode.Protect);
 
         Assert.Contains("sudah dimatikan", Panic());
-        Assert.Equal(GuardMode.Monitor, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Monitor, _modes.Current);
         Assert.Equal(GuardMode.Monitor, _state.Current.ChosenMode);
 
         _stillBlocking = ["3 aturan firewall belum terhapus"];
@@ -277,7 +277,7 @@ public sealed class ProtectionCommandTests : IDisposable
         new PanicCommand(_modes, _bans, () => _stillBlocking, patience: TimeSpan.FromMilliseconds(50)).Execute([]);
 
     private string Ban(params string[] arguments) =>
-        new BanCommand(_bans, _access, () => _modes.Current.Mode).Execute(arguments);
+        new BanCommand(_bans, _access, () => _modes.Current).Execute(arguments);
 
     private string Unban(params string[] arguments) => new UnbanCommand(_bans, _access, () => _config).Execute(arguments);
 

@@ -98,7 +98,7 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
         foreach (var problem in startup.Problems)
             logger.LogWarning("Pengaturan perlu diperiksa: {Problem}", problem);
 
-        var mode = modes.Current.Mode;
+        var mode = modes.Current;
         logger.LogInformation("Mode {Mode}. Ketik help untuk melihat daftar perintah", StatusText.Mode(mode));
 
         if (mode != config.Current.Mode)
@@ -146,8 +146,8 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
         .AddSingleton(new BanList(() => config.Current.Ban, _time))
         .AddSingleton<AccessRules>()
         .AddSingleton<ModeController>()
-        .AddSingleton<Func<GuardMode>>(s => () => s.GetRequiredService<ModeController>().Current.Mode)
-        .AddSingleton<Func<bool>>(s => () => s.GetRequiredService<ModeController>().Current.Mode == GuardMode.Protect)
+        .AddSingleton<Func<GuardMode>>(s => () => s.GetRequiredService<ModeController>().Current)
+        .AddSingleton<Func<bool>>(s => () => s.GetRequiredService<ModeController>().Current == GuardMode.Protect)
         .AddSingleton(s => new ProtectionChecks(
             config, s.GetRequiredService<IPacketDriver>(), s.GetRequiredService<IFirewall>(),
             () => Environment.IsPrivilegedProcess, OpenUdpPorts.Read, RdpPorts.Read))

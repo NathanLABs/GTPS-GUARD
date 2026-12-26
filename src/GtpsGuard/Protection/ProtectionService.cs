@@ -24,7 +24,7 @@ internal sealed class ProtectionService(
     private Exception? _lastFilterError;
 
     public ProtectionSnapshot ReadSnapshot() => new(
-        modes.Current.Mode, modes.ConfirmTimeLeft, host.Status, host.Filter.ReadCounts(),
+        modes.Current, modes.ConfirmTimeLeft, host.Status, host.Filter.ReadCounts(),
         Volatile.Read(ref _droppedPerSecond), host.Flows.Players, host.Filter.LoudestDropped, bans.Active.Count, readFirewall());
 
     public void Tick()
@@ -89,7 +89,7 @@ internal sealed class ProtectionService(
             logger.LogInformation(
                 "Filter {Duration}: {Dropped} dari {Seen} paket game {Action} ({Reasons}), pemain {Players}",
                 duration, recent.Dropped, recent.Seen,
-                modes.Current.Mode == GuardMode.Protect ? "dibuang" : "akan dibuang kalau protect menyala",
+                modes.Current == GuardMode.Protect ? "dibuang" : "akan dibuang kalau protect menyala",
                 recent.DropDetails, host.Flows.Players?.ToString() ?? "belum diketahui");
         }
 

@@ -13,7 +13,7 @@ public sealed class ModeCommand(ModeController modes, ProtectGate gate) : IGuard
 
     public string Execute(IReadOnlyList<string> arguments) => arguments.Select(a => a.ToLowerInvariant()).ToArray() switch
     {
-        [] => $"Mode sekarang: {StatusText.Mode(modes.Current.Mode)}.{ConfirmNote()}",
+        [] => $"Mode sekarang: {StatusText.Mode(modes.Current)}.{ConfirmNote()}",
         ["monitor"] => UseMonitor(),
         ["protect"] => UseProtect(),
         _ => "Tulis mode monitor atau mode protect."

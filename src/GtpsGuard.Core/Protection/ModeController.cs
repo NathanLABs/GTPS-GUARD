@@ -3,8 +3,6 @@ using Microsoft.Extensions.Logging;
 
 namespace GtpsGuard.Protection;
 
-public sealed record ModeStatus(GuardMode Mode, int Generation);
-
 public enum ConfirmResult
 {
     Confirmed,
@@ -25,7 +23,7 @@ public sealed class ModeController
     private readonly ILogger<ModeController> _logger;
     private readonly Lock _lock = new();
 
-    private ModeStatus _current;
+    private volatile GuardMode _current;
     private long? _unconfirmedSince;
     private int? _playersBefore;
 
@@ -43,13 +41,11 @@ public sealed class ModeController
             Save(s => s with { ChosenMode = null });
 
         var mode = state.Current.ChosenMode ?? configured;
-        _current = new ModeStatus(state.IsDamaged ? GuardMode.Monitor : mode, Generation: 0);
+        _current = state.IsDamaged ? GuardMode.Monitor : mode;
         AskIfNotConfirmed();
     }
 
-    public event Action? Changed;
-
-    public ModeStatus Current => Volatile.Read(ref _current);
+    public GuardMode Current => _current;
 
     public TimeSpan? ConfirmTimeLeft
     {
@@ -62,12 +58,8 @@ public sealed class ModeController
 
     public void Switch(GuardMode mode)
     {
-        bool isChanged;
         lock (_lock)
-            isChanged = Apply(mode);
-
-        if (isChanged)
-            Changed?.Invoke();
+            Apply(mode);
     }
 
     public void FollowConfig(GuardMode modeBefore)
@@ -90,7 +82,7 @@ public sealed class ModeController
     {
         lock (_lock)
         {
-            if (Current.Mode != GuardMode.Protect)
+            if (Current != GuardMode.Protect)
                 return ConfirmResult.NotProtecting;
 
             if (_unconfirmedSince is null)
@@ -105,25 +97,21 @@ public sealed class ModeController
 
     public void Tick(int? players)
     {
-        string? reason;
         lock (_lock)
         {
-            reason = FindReasonToStop(players);
-            if (reason is null)
+            if (FindReasonToStop(players) is not { } reason)
                 return;
 
             _logger.LogWarning("Kembali ke mode monitor: {Reason}", reason);
             Apply(GuardMode.Monitor);
         }
-
-        Changed?.Invoke();
     }
 
     private string? FindReasonToStop(int? players)
     {
         if (_unconfirmedSince is not { } since)
         {
-            if (Current.Mode == GuardMode.Monitor)
+            if (Current == GuardMode.Monitor)
                 _playersBefore = players;
             return null;
         }
@@ -137,20 +125,19 @@ public sealed class ModeController
             : null;
     }
 
-    private bool Apply(GuardMode mode)
+    private void Apply(GuardMode mode)
     {
         Save(state => state with { ChosenMode = mode, ConfigModeThen = _readConfig().Mode });
-        if (mode == Current.Mode)
-            return false;
+        if (mode == Current)
+            return;
 
-        Volatile.Write(ref _current, new ModeStatus(mode, Current.Generation + 1));
+        _current = mode;
         AskIfNotConfirmed();
-        return true;
     }
 
     private void AskIfNotConfirmed()
     {
-        var isAsking = Current.Mode == GuardMode.Protect && _state.Current.ConfirmedLimits != DescribeLimits();
+        var isAsking = Current == GuardMode.Protect && _state.Current.ConfirmedLimits != DescribeLimits();
         _unconfirmedSince = isAsking ? _unconfirmedSince ?? _time.GetTimestamp() : null;
     }
 

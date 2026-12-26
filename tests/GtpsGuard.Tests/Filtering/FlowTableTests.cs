@@ -189,11 +189,26 @@ public class FlowTableTests
     }
 
     [Fact]
+    public void Counts_that_are_no_longer_cleaned_up_are_not_trusted()
+    {
+        StartWatching();
+        Assert.True(IsReliable());
+
+        _time.Advance(TimeSpan.FromSeconds(6));
+        Assert.False(IsReliable());
+
+        Sweep();
+        Assert.True(IsReliable());
+    }
+
+    [Fact]
     public void Full_table_is_not_trusted_until_there_is_room_again()
     {
         var flows = new FlowTable(_time, capacity: 5);
         flows.StartWatching(_time.GetTimestamp());
         _time.Advance(TimeSpan.FromSeconds(20));
+        flows.Sweep(_time.GetTimestamp());
+        Assert.True(flows.IsReliable(_time.GetTimestamp()));
         for (var i = 0; i < 9; i++)
             flows.NoteReply(Player(i), _time.GetTimestamp());
 
@@ -318,6 +333,7 @@ public class FlowTableTests
     {
         _flows.StartWatching(_time.GetTimestamp());
         _time.Advance(TimeSpan.FromSeconds(11));
+        Sweep();
     }
 
     private void Advance(double seconds)

@@ -7,7 +7,7 @@ public sealed class ProtectGate(ModeController modes, Func<IReadOnlyList<CheckRe
     // kosong = protect sudah menyala
     public IReadOnlyList<CheckResult> TryProtect()
     {
-        if (modes.Current.Mode == GuardMode.Protect)
+        if (modes.Current == GuardMode.Protect)
             return [];
 
         var failed = runChecks().Where(check => check is { IsRequired: true, Outcome: CheckOutcome.Failed }).ToList();

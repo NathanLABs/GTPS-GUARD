@@ -49,6 +49,7 @@ public class ReplyWatcherTests
         while (_flows.Players is null)
             await Task.Delay(1, TestContext.Current.CancellationToken);
         _time.Advance(TimeSpan.FromSeconds(11));
+        _flows.Sweep(_time.GetTimestamp());
         Assert.True(_flows.IsReliable(_time.GetTimestamp()));
 
         _port.StopReceiving();
@@ -64,6 +65,7 @@ public class ReplyWatcherTests
         while (_flows.Players is null)
             await Task.Delay(1, TestContext.Current.CancellationToken);
         _time.Advance(TimeSpan.FromSeconds(11));
+        _flows.Sweep(_time.GetTimestamp());
         var old = _time.GetTimestamp() - _time.TimestampFrequency / 2;
 
         _port.Deliver(old, Reply("203.0.113.1", 5000));

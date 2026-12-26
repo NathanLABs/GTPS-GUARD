@@ -8,6 +8,7 @@ public sealed class FlowTable
 {
     private const double TimeToLearn = 10;
     private const double LongestLag = 0.25;
+    private const double LongestWithoutSweep = 5;
     private const double HalfOpenLifetime = 32;
     private const double IdleAfter = 5;
     private const double ForgetAfter = 60;
@@ -28,6 +29,7 @@ public sealed class FlowTable
     private volatile bool _isFull;
     private long _watchingSince;
     private long _lagTicks;
+    private long _sweptAt;
     private long _regularsCheckedAt;
 
     public FlowTable(TimeProvider time, int capacity = 20_000, int mostRegulars = 20_000)
@@ -57,6 +59,7 @@ public sealed class FlowTable
         return since != 0
             && !_isFull
             && SecondsBetween(since, now) >= TimeToLearn
+            && SecondsBetween(Volatile.Read(ref _sweptAt), now) < LongestWithoutSweep
             && Volatile.Read(ref _lagTicks) < LongestLag * TimeSpan.TicksPerSecond;
     }
 
@@ -112,6 +115,9 @@ public sealed class FlowTable
         Volatile.Write(ref _players, players);
         _isFull = Volatile.Read(ref _count) >= _capacity;
         ForgetOldRegulars(now);
+
+        // tanpa sapuan, hitungan setengah jadi gak pernah turun dan pemain baru bisa ketolak terus
+        Volatile.Write(ref _sweptAt, now);
     }
 
     private void Add(in FlowKey key, long sentAt)

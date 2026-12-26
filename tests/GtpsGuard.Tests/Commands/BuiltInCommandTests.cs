@@ -60,11 +60,11 @@ public sealed class BuiltInCommandTests : IDisposable
     {
         WriteConfig("""{ "mode": "protect" }""");
         Assert.Contains("confirm", Reload());
-        Assert.Equal(GuardMode.Protect, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Protect, _modes.Current);
 
         WriteConfig("""{ "mode": "monitor" }""");
         Reload();
-        Assert.Equal(GuardMode.Monitor, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Monitor, _modes.Current);
     }
 
     [Fact]
@@ -76,7 +76,7 @@ public sealed class BuiltInCommandTests : IDisposable
         var answer = Reload();
 
         Assert.Contains("file tidak ada", answer);
-        Assert.Equal(GuardMode.Monitor, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Monitor, _modes.Current);
         Assert.Equal(9, _config.Current.Monitor.SummaryMinutes);
     }
 

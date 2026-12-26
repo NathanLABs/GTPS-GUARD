@@ -23,7 +23,7 @@ public sealed class ModeControllerTests : IDisposable
     [Fact]
     public void First_start_only_watches()
     {
-        Assert.Equal(GuardMode.Monitor, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Monitor, _modes.Current);
         Assert.Equal(ConfirmResult.NotProtecting, _modes.Confirm());
     }
 
@@ -34,10 +34,10 @@ public sealed class ModeControllerTests : IDisposable
         Assert.Equal(TimeSpan.FromMinutes(5), _modes.ConfirmTimeLeft);
 
         Pass(TimeSpan.FromMinutes(5) - TimeSpan.FromSeconds(1));
-        Assert.Equal(GuardMode.Protect, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Protect, _modes.Current);
 
         Pass(TimeSpan.FromSeconds(1));
-        Assert.Equal(GuardMode.Monitor, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Monitor, _modes.Current);
         Assert.Contains("tidak dikonfirmasi", Assert.Single(_logger.MessagesAt(LogLevel.Warning)));
         Assert.Equal(ConfirmResult.NotProtecting, _modes.Confirm());
     }
@@ -55,7 +55,7 @@ public sealed class ModeControllerTests : IDisposable
 
         Assert.Null(_modes.ConfirmTimeLeft);
         Pass(TimeSpan.FromHours(1));
-        Assert.Equal(GuardMode.Protect, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Protect, _modes.Current);
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public sealed class ModeControllerTests : IDisposable
 
         Pass(TimeSpan.FromMinutes(4));
 
-        Assert.Equal(GuardMode.Protect, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Protect, _modes.Current);
     }
 
     [Fact]
@@ -84,21 +84,6 @@ public sealed class ModeControllerTests : IDisposable
     }
 
     [Fact]
-    public void Every_switch_gets_a_new_generation_and_is_announced()
-    {
-        var announced = 0;
-        _modes.Changed += () => announced++;
-        var first = _modes.Current.Generation;
-
-        _modes.Switch(GuardMode.Protect);
-        _modes.Switch(GuardMode.Protect);
-        _modes.Switch(GuardMode.Monitor);
-
-        Assert.Equal(first + 2, _modes.Current.Generation);
-        Assert.Equal(2, announced);
-    }
-
-    [Fact]
     public void Protect_chosen_by_command_survives_a_restart()
     {
         _modes.Switch(GuardMode.Protect);
@@ -106,7 +91,7 @@ public sealed class ModeControllerTests : IDisposable
 
         Restart();
 
-        Assert.Equal(GuardMode.Protect, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Protect, _modes.Current);
         Assert.Null(_modes.ConfirmTimeLeft);
     }
 
@@ -117,7 +102,7 @@ public sealed class ModeControllerTests : IDisposable
     {
         _config = new GuardConfig { Mode = GuardMode.Protect };
         Restart();
-        Assert.Equal(GuardMode.Protect, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Protect, _modes.Current);
 
         if (byDeadline)
             Pass(TimeSpan.FromMinutes(5));
@@ -125,7 +110,7 @@ public sealed class ModeControllerTests : IDisposable
             _modes.Switch(GuardMode.Monitor);
         Restart();
 
-        Assert.Equal(GuardMode.Monitor, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Monitor, _modes.Current);
     }
 
     [Fact]
@@ -140,7 +125,7 @@ public sealed class ModeControllerTests : IDisposable
         _config = new GuardConfig { Mode = GuardMode.Protect };
         Restart();
 
-        Assert.Equal(GuardMode.Protect, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Protect, _modes.Current);
     }
 
     [Fact]
@@ -151,7 +136,7 @@ public sealed class ModeControllerTests : IDisposable
 
         Restart();
 
-        Assert.Equal(GuardMode.Monitor, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Monitor, _modes.Current);
     }
 
     [Fact]
@@ -161,16 +146,16 @@ public sealed class ModeControllerTests : IDisposable
         _modes.Confirm();
 
         Reload(_config with { Monitor = new MonitorConfig { SummaryMinutes = 9 } });
-        Assert.Equal(GuardMode.Protect, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Protect, _modes.Current);
 
         Reload(_config with { Mode = GuardMode.Protect });
-        Assert.Equal(GuardMode.Protect, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Protect, _modes.Current);
 
         Reload(_config with { Mode = GuardMode.Monitor });
-        Assert.Equal(GuardMode.Monitor, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Monitor, _modes.Current);
 
         Restart();
-        Assert.Equal(GuardMode.Monitor, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Monitor, _modes.Current);
     }
 
     [Fact]
@@ -183,7 +168,7 @@ public sealed class ModeControllerTests : IDisposable
 
         Assert.Equal(TimeSpan.FromMinutes(5), _modes.ConfirmTimeLeft);
         Pass(TimeSpan.FromMinutes(5));
-        Assert.Equal(GuardMode.Monitor, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Monitor, _modes.Current);
     }
 
     [Fact]
@@ -220,10 +205,10 @@ public sealed class ModeControllerTests : IDisposable
         _modes.Switch(GuardMode.Protect);
 
         Pass(TimeSpan.FromSeconds(29), players: 15);
-        Assert.Equal(GuardMode.Protect, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Protect, _modes.Current);
 
         Pass(TimeSpan.FromSeconds(2), players: 15);
-        Assert.Equal(GuardMode.Monitor, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Monitor, _modes.Current);
         var reason = Assert.Single(_logger.MessagesAt(LogLevel.Warning));
         Assert.Contains("40", reason);
         Assert.Contains("15", reason);
@@ -241,7 +226,7 @@ public sealed class ModeControllerTests : IDisposable
 
         Pass(TimeSpan.FromMinutes(4), after);
 
-        Assert.Equal(GuardMode.Protect, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Protect, _modes.Current);
     }
 
     [Fact]
@@ -253,7 +238,7 @@ public sealed class ModeControllerTests : IDisposable
 
         Pass(TimeSpan.FromMinutes(10), players: 0);
 
-        Assert.Equal(GuardMode.Protect, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Protect, _modes.Current);
     }
 
     [Fact]
@@ -263,7 +248,7 @@ public sealed class ModeControllerTests : IDisposable
 
         _modes.Switch(GuardMode.Protect);
 
-        Assert.Equal(GuardMode.Protect, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Protect, _modes.Current);
         Assert.Contains("config.state.json", Assert.Single(_logger.MessagesAt(LogLevel.Warning)));
     }
 

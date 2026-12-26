@@ -69,7 +69,7 @@ public sealed class ProtectionServiceTests : IDisposable
 
         Pass(301);
 
-        Assert.Equal(GuardMode.Monitor, _modes.Current.Mode);
+        Assert.Equal(GuardMode.Monitor, _modes.Current);
     }
 
     [Fact]
