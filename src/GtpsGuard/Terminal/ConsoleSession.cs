@@ -36,7 +36,11 @@ internal sealed partial class ConsoleSession : IDisposable
 
     public void WaitIfWindowWouldClose()
     {
-        if (!_hasWindow || GetConsoleProcessList(new uint[1], 1) != 1 || !IsWindowVisible(GetConsoleWindow()))
+        if (!_hasWindow || GetConsoleProcessList(new uint[1], 1) != 1)
+            return;
+
+        // jendela Windows Terminal baru muncul beberapa milidetik setelah app jalan
+        if (!SpinWait.SpinUntil(() => IsWindowVisible(GetConsoleWindow()), TimeSpan.FromSeconds(1)))
             return;
 
         Console.WriteLine();
