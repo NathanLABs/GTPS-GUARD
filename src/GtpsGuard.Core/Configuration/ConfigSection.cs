@@ -163,7 +163,7 @@ internal sealed partial class ConfigSection(JsonElement element, string path, Li
 
     private static string Quote(IEnumerable<string> values) => string.Join(", ", values.Select(v => $"\"{v}\""));
 
-    [GeneratedRegex(@"\A[0-9]{1,3}(\.[0-9]{3})+\z")]
+    [GeneratedRegex(@"\A[1-9][0-9]{0,2}(\.[0-9]{3})+\z")]
     private static partial Regex DottedNumber();
 
     private static string Shorten(JsonElement value)

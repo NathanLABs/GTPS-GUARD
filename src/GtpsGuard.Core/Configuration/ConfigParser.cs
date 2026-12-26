@@ -128,8 +128,10 @@ public static partial class ConfigParser
 
     private static string ExplainSyntaxError(string line, int column)
     {
+        // yang dobel sudah benar, cari yang sendirian aja
+        var singles = line.Replace(@"\\", "  ");
         var start = Math.Max(0, column - 6);
-        if (line.IndexOf('\\', start, Math.Min(line.Length, column + 1) - start) >= 0)
+        if (singles.IndexOf('\\', start, Math.Min(line.Length, column + 1) - start) >= 0)
             return BackslashHint;
 
         return DottedNumber().Match(line) is { Success: true } number

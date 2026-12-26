@@ -23,6 +23,8 @@ internal sealed record StartupOptions(StartupAction Action, string ConfigPath, s
         [] => new(StartupAction.Run, Path.Combine(baseFolder, "config.json")),
         ["--help" or "-h" or "/?"] => new(StartupAction.ShowHelp, ""),
         ["--version"] => new(StartupAction.ShowVersion, ""),
+        ["--config", var path] when Directory.Exists(path) =>
+            new(StartupAction.Reject, "", @"--config harus menunjuk ke file, bukan folder. Contoh: --config D:\gtps\config.json"),
         ["--config", var path] when IsUsablePath(path) => new(StartupAction.Run, Path.GetFullPath(path)),
         ["--config", ..] => new(StartupAction.Reject, "", @"--config harus diikuti lokasi file, contoh: --config D:\gtps\config.json"),
         _ => new(StartupAction.Reject, "", $"Pilihan \"{args[0]}\" tidak dikenal.")

@@ -1,3 +1,5 @@
+using GtpsGuard.Tests.Support;
+
 namespace GtpsGuard.Tests.App;
 
 public class StartupOptionsTests
@@ -16,6 +18,17 @@ public class StartupOptionsTests
         Assert.Equal(
             new StartupOptions(StartupAction.Run, @"D:\lain\server2.json"),
             StartupOptions.Parse(["--config", "D:/lain/server2.json"], Folder));
+    }
+
+    [Fact]
+    public void Folder_instead_of_a_config_file_is_rejected()
+    {
+        using var folder = new TempFolder();
+
+        var options = StartupOptions.Parse(["--config", folder.FullPath], Folder);
+
+        Assert.Equal(StartupAction.Reject, options.Action);
+        Assert.Contains("bukan folder", options.Message);
     }
 
     [Theory]

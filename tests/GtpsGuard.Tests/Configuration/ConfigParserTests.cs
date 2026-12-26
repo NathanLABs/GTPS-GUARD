@@ -234,6 +234,22 @@ public class ConfigParserTests
         Assert.Contains(@"\\", problem.Message);
     }
 
+    [Fact]
+    public void Fraction_is_not_mistaken_for_a_number_with_dots()
+    {
+        var problem = ParseSingleProblem("""{ "monitor": { "summaryMinutes": 0.500 } }""");
+
+        Assert.Contains("bilangan bulat", problem.Message);
+    }
+
+    [Fact]
+    public void Correct_double_backslash_is_not_blamed_for_another_mistake()
+    {
+        var problem = ParseSingleProblem("""{ "logging": { "directory": "C:\\logs"; } }""");
+
+        Assert.Contains("Periksa koma", problem.Message);
+    }
+
     [Theory]
     [InlineData("30.000", "30000")]
     [InlineData("1.000.000", "1000000")]
