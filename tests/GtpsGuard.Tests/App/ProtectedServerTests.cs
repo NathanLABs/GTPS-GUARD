@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using GtpsGuard.Tests.App.Filtering;
 using GtpsGuard.Tests.Support;
 using GtpsGuard.Windows;
@@ -25,13 +26,14 @@ public sealed class ProtectedServerTests : IDisposable
 
         app.Type("mode protect");
         await app.WaitForOutput("ketik confirm");
-        await WaitForStatus(game, app, "menyaring");
+        await WaitForStatus(game, app, new Regex("menyaring"));
         app.Type("confirm");
         await app.WaitForOutput("Dikonfirmasi");
 
-        // aturan "bukan pemain" baru dipakai setelah 10 detik mengamati
+        // aturan "bukan pemain" baru dipakai setelah 10 detik mengamati dan ada balasan server yang terbaca
         await Task.Delay(TimeSpan.FromSeconds(11), TestContext.Current.CancellationToken);
         await game.Join(Player);
+        await WaitForStatus(game, app, new Regex(@"Pemain +1\b"));
         game.Send(Stranger, EnetPackets.Data(), count: 20);
         await PlayUntil(game, isArriving: true);
         Assert.Equal(0, game.ReceivedFrom(Stranger));
@@ -66,7 +68,7 @@ public sealed class ProtectedServerTests : IDisposable
         using var game = new GameTraffic();
         using (var app = Start(Config))
         {
-            await WaitForStatus(game, app, "menyaring");
+            await WaitForStatus(game, app, new Regex("menyaring"));
             await game.Until(() => _firewall.ListNames().Count == 2, "aturan firewall tidak terpasang", seconds: 15);
             await PlayUntil(game, isArriving: false);
 
@@ -91,14 +93,16 @@ public sealed class ProtectedServerTests : IDisposable
         return new RunningApp("--config", _folder.PathOf("config.json"));
     }
 
-    private static async Task WaitForStatus(GameTraffic game, RunningApp app, string text)
+    private static async Task WaitForStatus(GameTraffic game, RunningApp app, Regex text)
     {
         await game.Until(
             () =>
             {
+                // yang dihitung pemain harus aktif, jadi sambil nunggu dia tetap main
+                game.Send(Player, EnetPackets.Data());
                 app.Type("status");
                 Thread.Sleep(200);
-                return app.Output.Contains(text);
+                return text.IsMatch(app.Output);
             },
             $"status tidak pernah berisi \"{text}\"", seconds: 20);
     }
