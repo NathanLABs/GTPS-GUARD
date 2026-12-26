@@ -1,12 +1,35 @@
 // Penjelasan tiap pengaturan: https://github.com/NathanLABs/GTPS-GUARD/blob/main/docs/konfigurasi.md
 // Habis diubah: simpan, lalu ketik reload
 {
-  // monitor = cuma mencatat. protect (memblokir) belum ada di versi ini
+  // monitor = cuma mencatat, protect = memblokir. Pakai monitor dulu beberapa hari
   "mode": "monitor",
 
   "game": {
     // boleh lebih dari satu: [17091, 17092]
-    "udpPorts": [17091]
+    "udpPorts": [17091],
+    "slots": 128 // samakan dengan peerCount di server game kamu
+  },
+
+  "web": {
+    "ports": [80, 443]
+  },
+
+  "udpFilter": {
+    "enabled": true, // false kalau WinDivert tidak bisa jalan di VPS kamu
+    "packetsPerSecondPerIp": 2000,
+    "kilobytesPerSecondPerIp": 2000,
+    "connectionsPerIp": 30 // naikkan kalau banyak pemain pakai satu IP
+  },
+
+  "access": {
+    // contoh isi: ["203.0.113.7", "198.51.100.0/24"]
+    "whitelist": [],
+    "blacklist": []
+  },
+
+  "ban": {
+    "minutes": [10, 60, 1440], // ban pertama, kedua, ketiga dan seterusnya
+    "forgetAfterHours": 24
   },
 
   "monitor": {

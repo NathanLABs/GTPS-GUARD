@@ -6,6 +6,13 @@ Format file ini mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.
 
 ### Ditambahkan
 
+- Mode `protect` yang harus disetujui dengan `confirm` dalam 5 menit. Mode kembali sendiri ke `monitor` kalau tidak disetujui, atau kalau jumlah pemain anjlok.
+- Filter paket game (UDP) memakai WinDivert: batas paket dan data per IP, batas koneksi per IP, dan perlindungan slot server dari permintaan masuk palsu.
+- Perintah `ban` dan `unban` dengan lama 10 menit, 1 jam, lalu 24 jam, yang berakhir sendiri.
+- Whitelist dan blacklist untuk alamat dan jaringan CIDR, IPv4 dan IPv6.
+- Aturan Windows Firewall berawalan `GTPSGuard_` untuk port game dan web, dihapus saat berhenti dan saat dinyalakan lagi setelah crash.
+- Perintah `panic` untuk mematikan semua pemblokiran, dan `selftest` untuk memeriksa kesiapan server.
+- Pilihan `--cleanup` untuk menghapus sisa aturan firewall.
 - Mode monitor: paket UDP per detik, bandwidth masuk, dan koneksi TCP untuk seluruh server.
 - Deteksi awal dan akhir lonjakan paket UDP, termasuk serangan yang hidup-mati.
 - `config.json` dengan komentar, pemeriksaan semua nilai sekaligus, dan saran untuk nama yang salah ketik.
@@ -13,4 +20,5 @@ Format file ini mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.
 - `config.lastgood.json` sebagai cadangan bila `config.json` rusak atau hilang.
 - Log harian dengan rotasi, batas umur, dan batas ukuran total.
 - Perintah `status`, `mode`, `reload`, `help`, dan `exit`.
+- `tools/ambil-windivert.ps1` untuk mengunduh WinDivert dari rilis resminya dan mencocokkan hash-nya.
 - Profil publish untuk membuat satu file `.exe` yang sudah membawa .NET.
