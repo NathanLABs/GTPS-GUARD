@@ -86,6 +86,22 @@ public sealed class ProtectionServiceTests : IDisposable
         Assert.Equal(0, _service.ReadSnapshot().DroppedPerSecond);
     }
 
+    [Fact]
+    public void Filter_that_cannot_keep_up_is_reported_but_not_every_second()
+    {
+        for (var i = 0; i < 5; i++)
+        {
+            _host.NoteDelay(TimeSpan.FromMilliseconds(700));
+            Pass(1);
+        }
+
+        Assert.Equal(TimeSpan.FromMilliseconds(700), _service.ReadSnapshot().QueueDelay);
+        Assert.Contains("700 ms", Assert.Single(_logger.MessagesAt(LogLevel.Warning)));
+
+        Pass(1);
+        Assert.Equal(TimeSpan.Zero, _service.ReadSnapshot().QueueDelay);
+    }
+
     [Theory]
     [InlineData(GuardMode.Monitor, "akan dibuang kalau protect menyala")]
     [InlineData(GuardMode.Protect, "paket game dibuang")]

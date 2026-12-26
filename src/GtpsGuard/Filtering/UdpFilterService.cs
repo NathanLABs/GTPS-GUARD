@@ -25,7 +25,7 @@ internal sealed class UdpFilterService(
     protected override PacketLoop CreateLoop(LoopPlan plan, IPacketPort port)
     {
         var isBlocking = plan.Flags == PortFlags.Divert;
-        var pump = new PacketPump(port, host.Filter, isBlocking, _time, host.NoteSendFailure);
+        var pump = new PacketPump(port, host, isBlocking, _time);
         return new PacketLoop(pump.Run, isBlocking ? () => pump.TimeAway : null);
     }
 

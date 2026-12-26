@@ -15,7 +15,7 @@ public class StatusTextTests
 
     private static readonly ProtectionSnapshot Watching = new(
         GuardMode.Monitor, ConfirmTimeLeft: null, new FilterStatus(FilterState.Watching), FilterCounts.None,
-        DroppedPerSecond: 0, Players: 12, Loudest: [], Bans: 0, new FirewallStatus(Rules: 0, IsEffective: true));
+        DroppedPerSecond: 0, QueueDelay: TimeSpan.Zero, Players: 12, Loudest: [], Bans: 0, new FirewallStatus(Rules: 0, IsEffective: true));
 
     private static readonly ProtectionSnapshot Blocking = Watching with
     {
@@ -95,6 +95,16 @@ public class StatusTextTests
         Assert.Contains("terlalu cepat 250.000, bukan pemain 5.000", text);
         Assert.Contains("203.0.113.7 (12.000 paket)", text);
         Assert.Contains("3 alamat, 2 aturan firewall", text);
+    }
+
+    [Fact]
+    public void Full_status_warns_when_the_filter_falls_behind()
+    {
+        Assert.DoesNotContain("tertinggal", StatusText.Full(Status with { Protection = Blocking }));
+        Assert.Contains("tertinggal 350 ms", StatusText.Full(Status with
+        {
+            Protection = Blocking with { QueueDelay = TimeSpan.FromMilliseconds(350) }
+        }));
     }
 
     [Fact]

@@ -6,6 +6,7 @@ internal sealed class UdpFilterHost
     private UdpFilter _filter;
     private FilterStatus _status = new(FilterState.Starting);
     private long _sendFailures;
+    private long _longestDelay;
 
     public UdpFilterHost(TimeProvider time)
     {
@@ -27,6 +28,14 @@ internal sealed class UdpFilterHost
     }
 
     public void NoteSendFailure() => Interlocked.Increment(ref _sendFailures);
+
+    public void NoteDelay(TimeSpan delay)
+    {
+        if (delay.Ticks > Volatile.Read(ref _longestDelay))
+            Volatile.Write(ref _longestDelay, delay.Ticks);
+    }
+
+    public TimeSpan TakeLongestDelay() => new(Interlocked.Exchange(ref _longestDelay, 0));
 
     // thread yang macet masih megang filter lama, jadi jangan dipakai bareng
     public void StartFresh() => Volatile.Write(ref _filter, new UdpFilter(Flows, _time, Filter));

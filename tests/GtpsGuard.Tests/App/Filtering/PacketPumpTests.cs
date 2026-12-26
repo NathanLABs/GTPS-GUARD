@@ -13,8 +13,7 @@ public class PacketPumpTests
 
     private readonly FakeTimeProvider _time = new();
     private readonly FakePort _port = new();
-    private readonly UdpFilter _filter;
-    private int _sendFailures;
+    private readonly UdpFilterHost _host;
 
     static PacketPumpTests()
     {
@@ -26,7 +25,7 @@ public class PacketPumpTests
     public PacketPumpTests()
     {
         _time.Advance(TimeSpan.FromMinutes(1));
-        _filter = new UdpFilter(new FlowTable(_time), _time);
+        _host = new UdpFilterHost(_time);
     }
 
     [Fact]
@@ -49,7 +48,7 @@ public class PacketPumpTests
         RunToEnd(isEnforcing: true);
 
         Assert.Empty(_port.Sent);
-        Assert.Equal(3, _filter.ReadCounts().Dropped);
+        Assert.Equal(3, _host.Filter.ReadCounts().Dropped);
     }
 
     [Fact]
@@ -60,8 +59,8 @@ public class PacketPumpTests
         RunToEnd(isEnforcing: false);
 
         Assert.Empty(_port.Sent);
-        Assert.Equal(1, _filter.ReadCounts().Dropped);
-        Assert.Equal(2, _filter.ReadCounts().Seen);
+        Assert.Equal(1, _host.Filter.ReadCounts().Dropped);
+        Assert.Equal(2, _host.Filter.ReadCounts().Seen);
     }
 
     [Fact]
@@ -109,7 +108,7 @@ public class PacketPumpTests
         RunToEnd(isEnforcing: true);
 
         Assert.Equal(5, _port.Sent.Count);
-        Assert.Equal(5, _sendFailures);
+        Assert.Equal(5, _host.SendFailures);
     }
 
     [Fact]
@@ -120,6 +119,20 @@ public class PacketPumpTests
             _port.Deliver(Unclear);
 
         Assert.Throws<IOException>(() => RunToEnd(isEnforcing: true));
+    }
+
+    [Fact]
+    public void Longest_wait_in_the_driver_queue_is_reported_once()
+    {
+        var now = _time.GetTimestamp();
+        _port.Deliver(now - _time.TimestampFrequency / 100, Unclear);
+        _port.Deliver(now - _time.TimestampFrequency / 2, Unclear);
+        _port.Deliver(now, Unclear);
+
+        RunToEnd(isEnforcing: true);
+
+        Assert.Equal(TimeSpan.FromMilliseconds(500), _host.TakeLongestDelay());
+        Assert.Equal(TimeSpan.Zero, _host.TakeLongestDelay());
     }
 
     [Fact]
@@ -179,5 +192,5 @@ public class PacketPumpTests
         NewPump(isEnforcing).Run();
     }
 
-    private PacketPump NewPump(bool isEnforcing) => new(_port, _filter, isEnforcing, _time, () => _sendFailures++);
+    private PacketPump NewPump(bool isEnforcing) => new(_port, _host, isEnforcing, _time);
 }

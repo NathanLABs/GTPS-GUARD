@@ -22,10 +22,12 @@ internal sealed class ProtectionService(
     private long _tickedAt = time.GetTimestamp();
     private double _droppedPerSecond;
     private Exception? _lastFilterError;
+    private long _queueDelay;
+    private long? _delayReportedAt;
 
     public ProtectionSnapshot ReadSnapshot() => new(
         modes.Current, modes.ConfirmTimeLeft, host.Status, host.Filter.ReadCounts(),
-        Volatile.Read(ref _droppedPerSecond), host.Flows.Players, host.Filter.LoudestDropped, bans.Active.Count, readFirewall());
+        Volatile.Read(ref _droppedPerSecond), new TimeSpan(Volatile.Read(ref _queueDelay)), host.Flows.Players, host.Filter.LoudestDropped, bans.Active.Count, readFirewall());
 
     public void Tick()
     {
@@ -37,6 +39,7 @@ internal sealed class ProtectionService(
 
         MeasureDropRate(now);
         ReportFilterError();
+        ReportDelay(now);
         if (_time.GetElapsedTime(_summaryAt, now) >= TimeSpan.FromMinutes(readConfig().Monitor.SummaryMinutes))
             ReportSummary(now);
     }
@@ -72,6 +75,19 @@ internal sealed class ProtectionService(
         if (error.GetType() != _lastFilterError?.GetType())
             logger.LogError(error, "Filter UDP menemukan paket yang bikin error, paketnya diloloskan");
         _lastFilterError = error;
+    }
+
+    private void ReportDelay(long now)
+    {
+        var delay = host.TakeLongestDelay();
+        Volatile.Write(ref _queueDelay, delay.Ticks);
+        if (delay < TimeSpan.FromMilliseconds(500)
+            || (_delayReportedAt is { } reportedAt && _time.GetElapsedTime(reportedAt, now) < TimeSpan.FromMinutes(1)))
+            return;
+
+        _delayReportedAt = now;
+        logger.LogWarning(
+            "Filter UDP tertinggal {Delay:F0} ms. CPU server kewalahan, jadi paket pemain bisa ikut terbuang", delay.TotalMilliseconds);
     }
 
     private void ReportSummary(long now)

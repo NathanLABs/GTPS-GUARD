@@ -74,6 +74,8 @@ public static class StatusText
             rows.Add(("Konfirmasi", $"ketik confirm dalam {Wording.Duration(left)}, kalau tidak kembali ke monitor"));
 
         rows.Add(("Filter UDP", DescribeFilter(protection)));
+        if (protection.QueueDelay >= TimeSpan.FromMilliseconds(100))
+            rows.Add(("Beban filter", $"tertinggal {protection.QueueDelay.TotalMilliseconds:F0} ms, CPU server kewalahan"));
         if (protection.Counts.Dropped > 0)
             rows.Add(("Alasan dibuang", protection.Counts.DropDetails));
         if (protection.Loudest.Count > 0)

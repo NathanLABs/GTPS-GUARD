@@ -9,10 +9,10 @@ internal sealed class PacketPump
     private const int MostFailuresInARow = 100;
 
     private readonly IPacketPort _port;
+    private readonly UdpFilterHost _host;
     private readonly TimeProvider _time;
     private readonly bool _isEnforcing;
     private readonly KeepPacket _keep;
-    private readonly Action _onSendFailed;
     private readonly PacketSieve _sieve = new();
     private readonly byte[] _packets = GC.AllocateUninitializedArray<byte>(BufferSize, pinned: true);
     private readonly PacketAddress[] _addresses = GC.AllocateArray<PacketAddress>(PacketSieve.MostPackets, pinned: true);
@@ -20,10 +20,11 @@ internal sealed class PacketPump
     private long _now;
     private long _awaySince;
 
-    public PacketPump(IPacketPort port, UdpFilter filter, bool isEnforcing, TimeProvider time, Action onSendFailed)
+    public PacketPump(IPacketPort port, UdpFilterHost host, bool isEnforcing, TimeProvider time)
     {
-        _onSendFailed = onSendFailed;
+        var filter = host.Filter;
         _port = port;
+        _host = host;
         _time = time;
         _isEnforcing = isEnforcing;
         _keep = (packet, _) => !filter.Decide(packet, _now, _isEnforcing).IsDropped() || !_isEnforcing;
@@ -40,6 +41,9 @@ internal sealed class PacketPump
         while (Receive(out var length) is var count and > 0)
         {
             _now = _time.GetTimestamp();
+            if (_addresses[0].Timestamp is var arrivedAt and not 0)
+                _host.NoteDelay(_time.GetElapsedTime(arrivedAt, _now));
+
             var kept = _sieve.Sift(_packets.AsSpan(0, length), _addresses, count, _keep, out length);
             if (!_isEnforcing || kept == 0)
                 continue;
@@ -51,7 +55,7 @@ internal sealed class PacketPump
             }
 
             // biasanya sebagian tetap terkirim, jadi jangan diulang
-            _onSendFailed();
+            _host.NoteSendFailure();
             if (++sendFailuresInARow > MostFailuresInARow)
                 throw new IOException("paket yang lolos tidak bisa dikirim lagi ke server game");
         }

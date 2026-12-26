@@ -24,7 +24,7 @@ public class StatusDisplayServiceTests
         var config = new GuardConfig { Monitor = new MonitorConfig { StatusEverySeconds = everySeconds } };
         var traffic = new MonitorSnapshot(new TrafficRates(1_234, 5.6, 7), IsUnderAttack: false);
         var protection = new ProtectionSnapshot(
-            GuardMode.Monitor, null, new FilterStatus(FilterState.Watching), FilterCounts.None, 0, 3, [], 0,
+            GuardMode.Monitor, null, new FilterStatus(FilterState.Watching), FilterCounts.None, 0, TimeSpan.Zero, 3, [], 0,
             new FirewallStatus(0, IsEffective: true));
         using var service = new StatusDisplayService(
             () => config, () => protection, () => traffic, _titles.Enqueue, _lines.Enqueue, _time,
