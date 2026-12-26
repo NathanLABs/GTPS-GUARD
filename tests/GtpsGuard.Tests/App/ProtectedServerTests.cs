@@ -25,7 +25,7 @@ public sealed class ProtectedServerTests : IDisposable
 
         app.Type("mode protect");
         await app.WaitForOutput("ketik confirm");
-        await WaitForStatus(app, "menyaring");
+        await WaitForStatus(game, app, "menyaring");
         app.Type("confirm");
         await app.WaitForOutput("Dikonfirmasi");
 
@@ -39,7 +39,7 @@ public sealed class ProtectedServerTests : IDisposable
         app.Type($"ban {Player}");
         await app.WaitForOutput("diban 10 menit");
         await PlayUntil(game, isArriving: false);
-        await GameTraffic.Until(() => _firewall.ListNames().Count == 2, "aturan firewall tidak terpasang", seconds: 15);
+        await game.Until(() => _firewall.ListNames().Count == 2, "aturan firewall tidak terpasang", seconds: 15);
 
         app.Type($"unban {Player}");
         await app.WaitForOutput("dicabut");
@@ -66,8 +66,8 @@ public sealed class ProtectedServerTests : IDisposable
         using var game = new GameTraffic();
         using (var app = Start(Config))
         {
-            await WaitForStatus(app, "menyaring");
-            await GameTraffic.Until(() => _firewall.ListNames().Count == 2, "aturan firewall tidak terpasang", seconds: 15);
+            await WaitForStatus(game, app, "menyaring");
+            await game.Until(() => _firewall.ListNames().Count == 2, "aturan firewall tidak terpasang", seconds: 15);
             await PlayUntil(game, isArriving: false);
 
             app.Kill();
@@ -91,9 +91,9 @@ public sealed class ProtectedServerTests : IDisposable
         return new RunningApp("--config", _folder.PathOf("config.json"));
     }
 
-    private static async Task WaitForStatus(RunningApp app, string text)
+    private static async Task WaitForStatus(GameTraffic game, RunningApp app, string text)
     {
-        await GameTraffic.Until(
+        await game.Until(
             () =>
             {
                 app.Type("status");
@@ -103,7 +103,7 @@ public sealed class ProtectedServerTests : IDisposable
             $"status tidak pernah berisi \"{text}\"", seconds: 20);
     }
 
-    private static async Task PlayUntil(GameTraffic game, bool isArriving) => await GameTraffic.Until(
+    private static async Task PlayUntil(GameTraffic game, bool isArriving) => await game.Until(
         () =>
         {
             var before = game.ReceivedFrom(Player);

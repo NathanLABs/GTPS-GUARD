@@ -57,14 +57,14 @@ public sealed class RealDriverTests : IAsyncLifetime
     public async Task Player_plays_and_stranger_is_dropped_while_protecting()
     {
         using var game = new GameTraffic();
-        await StartFilter(isProtecting: true);
+        await StartFilter(game, isProtecting: true);
 
         await game.Join(Player);
-        await GameTraffic.Until(() => _host.Flows.UsageOf(Address(Player)) is { HalfOpen: 0 }, "balasan server tidak terbaca");
+        await game.Until(() => _host.Flows.UsageOf(Address(Player)) is { HalfOpen: 0 }, "balasan server tidak terbaca");
         game.Send(Player, EnetPackets.Data(), count: 50);
         game.Send(Stranger, EnetPackets.Data(), count: 50);
-        await GameTraffic.Until(() => game.ReceivedFrom(Player) == 51, $"cuma {game.ReceivedFrom(Player)} paket yang sampai");
-        await GameTraffic.Until(() => _host.Filter.ReadCounts().Of(Verdict.NotAPlayer) == 50, "penyusup tidak terlihat filter");
+        await game.Until(() => game.ReceivedFrom(Player) == 51, $"cuma {game.ReceivedFrom(Player)} paket yang sampai");
+        await game.Until(() => _host.Filter.ReadCounts().Of(Verdict.NotAPlayer) == 50, "penyusup tidak terlihat filter");
 
         Assert.Equal(0, game.ReceivedFrom(Stranger));
         Assert.Equal(101, _host.Filter.ReadCounts().Seen);
@@ -75,12 +75,12 @@ public sealed class RealDriverTests : IAsyncLifetime
     public async Task Everything_passes_while_only_watching()
     {
         using var game = new GameTraffic();
-        await StartFilter(isProtecting: false);
+        await StartFilter(game, isProtecting: false);
 
         game.Send(Stranger, EnetPackets.Data(), count: 50);
 
-        await GameTraffic.Until(() => game.ReceivedFrom(Stranger) == 50, "paket hilang di mode monitor");
-        await GameTraffic.Until(() => _host.Filter.ReadCounts().Of(Verdict.NotAPlayer) == 50, "salinan paket tidak terbaca");
+        await game.Until(() => game.ReceivedFrom(Stranger) == 50, "paket hilang di mode monitor");
+        await game.Until(() => _host.Filter.ReadCounts().Of(Verdict.NotAPlayer) == 50, "salinan paket tidak terbaca");
         Assert.Equal(0, _host.Filter.Removed);
     }
 
@@ -88,9 +88,9 @@ public sealed class RealDriverTests : IAsyncLifetime
     public async Task Player_loses_nothing_while_the_mode_keeps_changing()
     {
         using var game = new GameTraffic();
-        await StartFilter(isProtecting: false);
+        await StartFilter(game, isProtecting: false);
         await game.Join(Player);
-        await GameTraffic.Until(() => _host.Flows.UsageOf(Address(Player)) is { HalfOpen: 0 }, "balasan server tidak terbaca");
+        await game.Until(() => _host.Flows.UsageOf(Address(Player)) is { HalfOpen: 0 }, "balasan server tidak terbaca");
 
         for (var i = 0; i < 400; i++)
         {
@@ -100,7 +100,7 @@ public sealed class RealDriverTests : IAsyncLifetime
             await Task.Delay(10, Cancelled);
         }
 
-        await GameTraffic.Until(() => game.ReceivedFrom(Player) >= 401, $"cuma {game.ReceivedFrom(Player)} dari 401 paket yang sampai");
+        await game.Until(() => game.ReceivedFrom(Player) >= 401, $"cuma {game.ReceivedFrom(Player)} dari 401 paket yang sampai");
         Assert.Equal(401, game.ReceivedFrom(Player));
     }
 
@@ -108,12 +108,12 @@ public sealed class RealDriverTests : IAsyncLifetime
     public async Task Traffic_flows_freely_once_the_filter_has_stopped()
     {
         using var game = new GameTraffic();
-        await StartFilter(isProtecting: true);
+        await StartFilter(game, isProtecting: true);
 
         await _filter!.StopAsync(Cancelled);
         game.Send(Stranger, EnetPackets.Data(), count: 50);
 
-        await GameTraffic.Until(() => game.ReceivedFrom(Stranger) == 50, "paket masih tertahan setelah filter berhenti");
+        await game.Until(() => game.ReceivedFrom(Stranger) == 50, "paket masih tertahan setelah filter berhenti");
     }
 
     [Fact(Skip = Machine.NeedsDriver, SkipUnless = nameof(Machine.HasDriver), SkipType = typeof(Machine))]
@@ -122,11 +122,11 @@ public sealed class RealDriverTests : IAsyncLifetime
         using var mayGoOn = new ManualResetEventSlim();
         using var game = new GameTraffic();
         var driver = new StickingDriver(mayGoOn);
-        await StartFilter(isProtecting: true, driver);
+        await StartFilter(game, isProtecting: true, driver);
 
         driver.IsSticking = true;
         game.Send(Player, EnetPackets.Connect());
-        await GameTraffic.Until(() => driver.IsStuck, "filter tidak macet");
+        await game.Until(() => driver.IsStuck, "filter tidak macet");
         driver.IsSticking = false;
 
         // selagi macet, paket lain harus tetap sampai
@@ -141,9 +141,9 @@ public sealed class RealDriverTests : IAsyncLifetime
     public async Task Player_keeps_playing_during_a_flood()
     {
         using var game = new GameTraffic();
-        await StartFilter(isProtecting: true);
+        await StartFilter(game, isProtecting: true);
         await game.Join(Player);
-        await GameTraffic.Until(() => _host.Flows.UsageOf(Address(Player)) is { HalfOpen: 0 }, "balasan server tidak terbaca");
+        await game.Until(() => _host.Flows.UsageOf(Address(Player)) is { HalfOpen: 0 }, "balasan server tidak terbaca");
 
         // cukup buat ngisi antrean driver, semuanya tetap di dalam komputer ini
         var sent = 0;
@@ -157,7 +157,7 @@ public sealed class RealDriverTests : IAsyncLifetime
         }
 
         var seconds = clock.Elapsed.TotalSeconds;
-        await GameTraffic.Until(() => _host.Filter.ReadCounts().Seen > 150_000, "filter tidak kebagian paket", seconds: 20);
+        await game.Until(() => _host.Filter.ReadCounts().Seen > 150_000, "filter tidak kebagian paket", seconds: 20);
         await Task.Delay(1_000, Cancelled);
         var arrived = game.ReceivedFrom(Player) - 1;
         TestContext.Current.TestOutputHelper?.WriteLine(
@@ -167,7 +167,7 @@ public sealed class RealDriverTests : IAsyncLifetime
         Assert.Equal(arrived + 1, game.Total);
     }
 
-    private async Task StartFilter(bool isProtecting, IPacketDriver? driver = null)
+    private async Task StartFilter(GameTraffic game, bool isProtecting, IPacketDriver? driver = null)
     {
         _isProtecting = isProtecting;
         _replies = new ReplyWatchService(
@@ -179,10 +179,10 @@ public sealed class RealDriverTests : IAsyncLifetime
         await _replies.StartAsync(Cancelled);
         await _filter.StartAsync(Cancelled);
         var wanted = isProtecting ? FilterState.Blocking : FilterState.Watching;
-        await GameTraffic.Until(() => _host.Status.State == wanted, $"filter tidak jalan: {_host.Status}");
+        await game.Until(() => _host.Status.State == wanted, $"filter tidak jalan: {_host.Status}");
 
         // aturan "bukan pemain" baru dipakai setelah 10 detik mengamati
-        await GameTraffic.Until(
+        await game.Until(
             () => _host.Flows.IsReliable(TimeProvider.System.GetTimestamp()), "server tidak diamati", seconds: 15);
     }
 

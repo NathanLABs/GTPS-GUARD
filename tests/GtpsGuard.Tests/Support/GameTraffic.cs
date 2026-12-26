@@ -14,11 +14,13 @@ internal sealed class GameTraffic : IDisposable
 
     private readonly IPacketPort _players;
     private readonly IPacketPort _nothingLeaves;
+    private readonly IPacketPort _afterFilter;
     private readonly Socket _server = new(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
     private readonly IPAddress _serverAddress;
     private readonly uint _interfaceIndex;
     private readonly ConcurrentDictionary<IPEndPoint, int> _received = [];
     private long _total;
+    private long _seen;
 
     public GameTraffic()
     {
@@ -28,6 +30,9 @@ internal sealed class GameTraffic : IDisposable
         _nothingLeaves = driver.Open(
             "outbound and ip.DstAddr >= 198.18.0.0 and ip.DstAddr <= 198.19.255.255", PortFlags.Drop, priority: -1000);
         _players = driver.Open("false", PortFlags.SendOnly, priority: 1000);
+        _afterFilter = driver.Open(
+            $"inbound and udp and udp.DstPort == {Port}", PortFlags.Sniff | PortFlags.ReceiveOnly, priority: -500);
+        new Thread(CountPassing) { IsBackground = true }.Start();
 
         _server.ReceiveBufferSize = 16 * 1024 * 1024;
         _server.Bind(new IPEndPoint(_serverAddress, Port));
@@ -56,19 +61,19 @@ internal sealed class GameTraffic : IDisposable
         }
     }
 
-    public async Task Join(string player, int port = 5000)
+    public async Task Join(string player)
     {
-        var before = ReceivedFrom(player, port);
-        Send(player, EnetPackets.Connect(), port);
-        await Until(() => ReceivedFrom(player, port) > before, $"{player} tidak bisa masuk");
+        var before = ReceivedFrom(player);
+        Send(player, EnetPackets.Connect());
+        await Until(() => ReceivedFrom(player) > before, $"{player} tidak bisa masuk");
     }
 
-    public static async Task Until(Func<bool> condition, string problem, double seconds = 10)
+    public async Task Until(Func<bool> condition, string problem, double seconds = 10)
     {
         var deadline = DateTime.UtcNow.AddSeconds(seconds);
         while (!condition())
         {
-            Assert.True(DateTime.UtcNow < deadline, problem);
+            Assert.True(DateTime.UtcNow < deadline, $"{problem}. Terlihat di jalur masuk {_seen}, sampai ke server {Total}");
             await Task.Delay(5, TestContext.Current.CancellationToken);
         }
     }
@@ -77,7 +82,24 @@ internal sealed class GameTraffic : IDisposable
     {
         _server.Dispose();
         _players.Dispose();
+        _afterFilter.StopReceiving();
+        _afterFilter.Dispose();
         _nothingLeaves.Dispose();
+    }
+
+    private void CountPassing()
+    {
+        var packets = new byte[PacketPump.BufferSize];
+        var addresses = new PacketAddress[PacketSieve.MostPackets];
+        try
+        {
+            while (_afterFilter.Receive(packets, addresses, out _) is var count and > 0)
+                Interlocked.Add(ref _seen, count);
+        }
+        catch (ObjectDisposedException)
+        {
+            // tesnya selesai
+        }
     }
 
     private void Serve()

@@ -12,16 +12,34 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  DOTNET_NOLOGO: 1
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+
 jobs:
-  uji:
+  tes:
     runs-on: windows-2022
-    timeout-minutes: 20
-    env:
-      DOTNET_NOLOGO: 1
-      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
 
+      # driver sengaja belum diambil, jadi yang butuh driver dilewati di sini
+      - name: Tes
+        run: dotnet test --solution GtpsGuard.slnx
+
+      - name: Buat GTPS-GUARD.exe
+        run: |
+          dotnet publish src/GtpsGuard -p:PublishProfile=win-x64
+          .\publish\GTPS-GUARD.exe --version
+
+  driver:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
@@ -32,10 +50,13 @@ jobs:
       - name: Build
         run: dotnet build GtpsGuard.slnx
 
-      - name: Tes
-        run: dotnet test --solution GtpsGuard.slnx --no-build
-
-      - name: Buat GTPS-GUARD.exe
+      # sama seperti pemilik server yang membuka port game-nya
+      - name: Buka port server game tiruan
         run: |
-          dotnet publish src/GtpsGuard -p:PublishProfile=win-x64
-          .\publish\GTPS-GUARD.exe --version
+          Get-NetFirewallProfile | Format-Table Name, Enabled, DefaultInboundAction
+          New-NetFirewallRule -DisplayName "Server game tiruan" -Direction Inbound -Protocol UDP -LocalPort 27091 -Action Allow | Out-Null
+
+      - name: Tes pakai driver dan firewall asli
+        run: |
+          .\tests\GtpsGuard.Tests\bin\Debug\net10.0-windows\GtpsGuard.Tests.exe `
+            -class "*.RealDriverTests" -class "*.ProtectedServerTests" -class "*.WindowsFirewallTests" -showLiveOutput
