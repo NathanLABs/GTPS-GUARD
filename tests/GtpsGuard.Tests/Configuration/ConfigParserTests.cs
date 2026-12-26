@@ -29,11 +29,10 @@ public class ConfigParserTests
         var config = ParseValid("""
             {
               "mode": "monitor",
-              "game": { "udpPorts": [17091, 17092] },
+              "game": { "udpPorts": [17091, 17092], "slots": 1024 },
               "web": { "ports": [8080] },
               "udpFilter": {
-                "enabled": false, "packetsPerSecondPerIp": 1500, "kilobytesPerSecondPerIp": 900,
-                "newPlayersPerSecond": 40, "newPlayersPerSecondPerIp": 6
+                "enabled": false, "packetsPerSecondPerIp": 1500, "kilobytesPerSecondPerIp": 900, "connectionsPerIp": 12
               },
               "access": { "whitelist": ["203.0.113.7"], "blacklist": ["198.51.100.0/24", "2001:db8::/32"] },
               "ban": { "minutes": [5, 30], "forgetAfterHours": 48 },
@@ -50,12 +49,12 @@ public class ConfigParserTests
 
         Assert.Equal(GuardMode.Monitor, config.Mode);
         Assert.Equal([17091, 17092], config.Game.UdpPorts);
+        Assert.Equal(1024, config.Game.Slots);
         Assert.Equal([8080], config.Web.Ports);
         Assert.False(config.UdpFilter.Enabled);
         Assert.Equal(1500, config.UdpFilter.PacketsPerSecondPerIp);
         Assert.Equal(900, config.UdpFilter.KilobytesPerSecondPerIp);
-        Assert.Equal(40, config.UdpFilter.NewPlayersPerSecond);
-        Assert.Equal(6, config.UdpFilter.NewPlayersPerSecondPerIp);
+        Assert.Equal(12, config.UdpFilter.ConnectionsPerIp);
         Assert.Equal(["203.0.113.7"], config.Access.Whitelist.Select(r => r.ToString()));
         Assert.Equal(["198.51.100.0/24", "2001:db8::/32"], config.Access.Blacklist.Select(r => r.ToString()));
         Assert.Equal([5, 30], config.Ban.Minutes);
@@ -191,8 +190,8 @@ public class ConfigParserTests
     [InlineData("logging", "retentionDays", 1, 365)]
     [InlineData("udpFilter", "packetsPerSecondPerIp", 100, 1_000_000)]
     [InlineData("udpFilter", "kilobytesPerSecondPerIp", 50, 1_000_000)]
-    [InlineData("udpFilter", "newPlayersPerSecond", 5, 10_000)]
-    [InlineData("udpFilter", "newPlayersPerSecondPerIp", 1, 1_000)]
+    [InlineData("udpFilter", "connectionsPerIp", 3, 4095)]
+    [InlineData("game", "slots", 20, 4095)]
     [InlineData("ban", "forgetAfterHours", 1, 720)]
     public void Numbers_are_accepted_only_inside_their_range(string section, string key, int min, int max, string others = "")
     {

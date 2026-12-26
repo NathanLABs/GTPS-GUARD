@@ -75,7 +75,8 @@ public static partial class ConfigParser
             Mode = root.Choice("mode", defaults.Mode, Modes, "Mode protect belum tersedia di versi ini"),
             Game = root.Section("game", game => new GameConfig
             {
-                UdpPorts = game.Ports("udpPorts", defaults.Game.UdpPorts, MaxPorts, rdpPorts)
+                UdpPorts = game.Ports("udpPorts", defaults.Game.UdpPorts, MaxPorts, rdpPorts),
+                Slots = game.Integer("slots", defaults.Game.Slots, 20, 4095)
             }),
             Web = root.Section("web", web => new WebConfig
             {
@@ -110,8 +111,7 @@ public static partial class ConfigParser
         Enabled = filter.Boolean("enabled", defaults.Enabled),
         PacketsPerSecondPerIp = filter.Integer("packetsPerSecondPerIp", defaults.PacketsPerSecondPerIp, 100, 1_000_000),
         KilobytesPerSecondPerIp = filter.Integer("kilobytesPerSecondPerIp", defaults.KilobytesPerSecondPerIp, 50, 1_000_000),
-        NewPlayersPerSecond = filter.Integer("newPlayersPerSecond", defaults.NewPlayersPerSecond, 5, 10_000),
-        NewPlayersPerSecondPerIp = filter.Integer("newPlayersPerSecondPerIp", defaults.NewPlayersPerSecondPerIp, 1, 1_000)
+        ConnectionsPerIp = filter.Integer("connectionsPerIp", defaults.ConnectionsPerIp, 3, 4095)
     };
 
     private static UdpAttackConfig ReadUdpAttack(ConfigSection udp, UdpAttackConfig defaults) => new()

@@ -33,6 +33,8 @@ public sealed record GuardConfig
 public sealed record GameConfig
 {
     public IReadOnlyList<int> UdpPorts { get; init; } = [17091];
+
+    public int Slots { get; init; } = 128;
 }
 
 public sealed record WebConfig
@@ -48,9 +50,7 @@ public sealed record UdpFilterConfig
 
     public int KilobytesPerSecondPerIp { get; init; } = 2_000;
 
-    public int NewPlayersPerSecond { get; init; } = 30;
-
-    public int NewPlayersPerSecondPerIp { get; init; } = 10;
+    public int ConnectionsPerIp { get; init; } = 30;
 }
 
 public sealed record AccessConfig
