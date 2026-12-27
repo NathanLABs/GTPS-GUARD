@@ -35,7 +35,7 @@ Anda perlu Windows Server 2019 atau 2022 (64-bit) dan hak Administrator. .NET ti
 4. Buka jendela perintahnya dengan menjalankan `C:\GTPS-GUARD\GTPS-GUARD.exe` sebagai Administrator. Ketik `reload`, lalu `selftest`. Yang bertanda GAGAL harus dibereskan dulu, dan solusinya ikut ditampilkan. Baris "Server game" harus LULUS; kalau tidak, port-nya salah dan tidak ada yang disaring.
 5. Biarkan berjalan di mode `monitor` selama beberapa hari. Lihat `status` atau log: berapa paket yang "akan dibuang kalau protect menyala", dan apa alasannya. Di hari biasa angkanya harus kecil, tetapi jumlah paket yang terlihat tidak boleh nol.
 
-`install.ps1` memeriksa hash semua file, menyalinnya ke `C:\GTPS-GUARD`, dan memasang GTPS-GUARD sebagai layanan Windows. Layanan ini menyala sendiri setelah server restart, dan dinyalakan lagi oleh Windows kalau mati mendadak. Untuk folder lain, tambahkan `-Folder "D:\GTPS-GUARD"`.
+`install.ps1` memeriksa hash semua file, menyalinnya ke `C:\GTPS-GUARD`, dan memasang GTPS-GUARD sebagai layanan Windows. Layanan ini menyala sendiri setelah server restart, dan dinyalakan lagi oleh Windows kalau mati mendadak. Untuk folder lain, tambahkan `-Folder "D:\GTPS-GUARD"`. Folder itu harus kosong atau belum ada.
 
 Untuk mencoba tanpa memasang, klik kanan `GTPS-GUARD.exe` di folder hasil ekstrak dan pilih **Run as administrator**. GTPS-GUARD berhenti kalau jendelanya ditutup.
 

@@ -17,6 +17,9 @@ if (-not $user.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))
 $installed = Get-CimInstance Win32_Service -Filter "Name='$service'"
 if (-not $Folder) { $Folder = if ($installed) { Split-Path $installed.PathName.Trim('"') } else { $PSScriptRoot } }
 $Folder = [IO.Path]::GetFullPath($Folder).TrimEnd('\')
+# folder yang sedang dipakai jendela ini tidak bisa dihapus
+Set-Location $env:SystemRoot
+[Environment]::CurrentDirectory = $env:SystemRoot
 $exe = Join-Path $Folder 'GTPS-GUARD.exe'
 $list = Join-Path $Folder 'SHA256SUMS.txt'
 if (-not (Test-Path $exe) -or -not (Test-Path $list)) {
@@ -63,8 +66,10 @@ if ($HapusData) {
 # folder yang sudah kosong saja, siapa tahu Anda menyimpan file lain di sini
 Get-ChildItem $Folder -Directory -Recurse -ErrorAction SilentlyContinue | Sort-Object FullName -Descending |
     Where-Object { -not (Get-ChildItem $_.FullName -Force) } | Remove-Item -Force
-if (-not (Get-ChildItem $Folder -Force)) { Remove-Item $Folder -Force }
+$left = @(Get-ChildItem $Folder -Force)
+if (-not $left) { Remove-Item $Folder -Force -ErrorAction SilentlyContinue }
 
 Write-Host 'GTPS-GUARD sudah dicopot, dan semua aturan firewall buatannya sudah dihapus.' -ForegroundColor Green
-if (Test-Path $Folder) { Write-Host "Pengaturan dan log masih ada di $Folder. Hapus sendiri kalau sudah tidak perlu." }
+if ($left) { Write-Host "Yang masih ada di ${Folder}: $($left.Name -join ', '). Hapus sendiri kalau sudah tidak perlu." }
+elseif (Test-Path $Folder) { Write-Host "Folder $Folder sudah kosong dan boleh dihapus." }
 Write-Host 'Kalau tadinya memakai proxy web, kembalikan port web di .exe GTPS ke 80 atau 443.'

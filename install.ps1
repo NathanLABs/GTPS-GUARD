@@ -21,6 +21,15 @@ function Get-ServicePath {
     if ($found) { $found.PathName.Trim('"') }
 }
 
+# izin folder ini nanti diubah, jadi jangan sampai kena folder milik program lain
+function Test-Folder {
+    $names = @(Get-ChildItem "$Folder\" -Force -ErrorAction SilentlyContinue | ForEach-Object Name)
+    $others = @($names | Where-Object { $_ -notlike 'GTPS-GUARD-*' })
+    if ($others -and $names -notcontains 'GTPS-GUARD.exe' -and $names -notcontains 'config.lastgood.json') {
+        Stop-WithMessage "$Folder\ sudah berisi file lain, contohnya $($others[0]). Pilih folder yang kosong, contohnya: -Folder `"C:\GTPS-GUARD-SERVER`""
+    }
+}
+
 function Test-Files {
     $list = Join-Path $source 'SHA256SUMS.txt'
     if (-not (Test-Path $list)) { Stop-WithMessage 'SHA256SUMS.txt tidak ada. Ekstrak lagi semua isi ZIP-nya ke satu folder.' }
@@ -52,6 +61,9 @@ function Backup-Config {
     $backups = Join-Path $Folder 'backup'
     $target = Join-Path $backups (Get-Date -Format 'yyyyMMdd-HHmmss')
     New-Item -ItemType Directory -Force $target | Out-Null
+    # config.secrets.json ikut disalin, jadi yang ini cuma buat Administrator
+    icacls.exe $backups /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' | Out-Null
+    if ($LASTEXITCODE -ne 0) { Stop-WithMessage "Izin folder $backups tidak bisa diatur." }
     $files | Copy-Item -Destination $target
     Write-Host "Pengaturan lama disalin ke $target"
 
@@ -89,6 +101,7 @@ if ($installed -and $installed -ne $exe) {
     Stop-WithMessage "GTPS-GUARD sudah terpasang di $(Split-Path $installed). Jalankan lagi dengan -Folder `"$(Split-Path $installed)`""
 }
 
+Test-Folder
 $names = @(Test-Files)
 Stop-Guard
 New-Item -ItemType Directory -Force $Folder | Out-Null

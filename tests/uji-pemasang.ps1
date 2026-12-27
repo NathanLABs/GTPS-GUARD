@@ -25,6 +25,13 @@ function Wait-Until([scriptblock] $Condition, [int] $Seconds) {
 
 function Get-Rules { @(Get-NetFirewallRule -Name '*' | Where-Object DisplayName -like 'GTPSGuard_*') }
 
+New-Item -ItemType Directory $folder | Out-Null
+Set-Content "$folder\punya-orang.txt" 'jangan disentuh'
+$permissions = (Get-Acl $folder).Sddl
+Assert ((Invoke-Script 'install.ps1' '-Folder', $folder) -eq 1 -and (Get-Acl $folder).Sddl -eq $permissions) 'folder yang berisi file lain ditolak dan tidak diubah'
+Assert ((Invoke-Script 'install.ps1' '-Folder', 'C:\') -eq 1) 'akar drive ditolak'
+Remove-Item $folder -Recurse
+
 Assert ((Invoke-Script 'install.ps1' '-Folder', $folder) -eq 0) 'install.ps1 selesai'
 $service = Get-CimInstance Win32_Service -Filter "Name='GTPS-GUARD'"
 Assert ($service.State -eq 'Running' -and $service.StartMode -eq 'Auto') 'layanan jalan dan menyala otomatis'
@@ -47,6 +54,7 @@ Set-Content "$folder\config.json" ($config -replace '"slots": 128', '"slots": 25
 Assert ((Invoke-Script 'install.ps1' '-Folder', $folder) -eq 0) 'install.ps1 kedua kalinya jadi pembaruan'
 Assert ((Get-Content "$folder\config.json" -Raw) -match '"slots": 256') 'pengaturan tidak berubah'
 Assert (@(Get-ChildItem "$folder\backup" -Directory).Count -eq 1) 'pengaturan lama dicadangkan'
+Assert (-not ((icacls "$folder\backup" /T) -match 'Users:')) 'cadangannya hanya bisa dibuka Administrator'
 
 Set-Content "$folder\config.json" '{ salah'
 Remove-Item "$folder\config.lastgood.json"
@@ -61,4 +69,8 @@ Assert (-not (Test-Path $exe) -and (Test-Path "$folder\config.json")) 'program d
 Assert ((Get-Rules).Count -eq 0) 'tidak ada aturan firewall yang tertinggal'
 
 Assert ((Invoke-Script 'install.ps1' '-Folder', $folder) -eq 0) 'bisa dipasang lagi'
-Assert ((Invoke-Script 'uninstall.ps1' '-HapusData') -eq 0 -and -not (Test-Path $folder)) 'dengan -HapusData tidak ada yang tersisa'
+Push-Location $folder
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\uninstall.ps1 -HapusData | Out-Host
+$code = $LASTEXITCODE
+Pop-Location
+Assert ($code -eq 0 -and -not (Test-Path $folder)) 'dicopot dari foldernya sendiri dengan -HapusData, tidak ada yang tersisa'
