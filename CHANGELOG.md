@@ -2,7 +2,7 @@
 
 Format file ini mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
 
-## [1.0.0-beta.1] - belum dirilis
+## [1.0.0-beta.1] - 2026-12-27
 
 ### Ditambahkan
 
