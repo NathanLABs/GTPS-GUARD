@@ -76,6 +76,8 @@ public sealed class FlowTable
 
     public Flow? Find(in FlowKey key) => _flows.GetValueOrDefault(key);
 
+    public int Addresses => _usage.Count;
+
     public AddressUsage? UsageOf(ClientAddress address) => _usage.GetValueOrDefault(address.Network);
 
     public int HalfOpenOn(int gamePort) => Volatile.Read(ref _halfOpen[gamePort]);

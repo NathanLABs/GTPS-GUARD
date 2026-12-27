@@ -13,6 +13,25 @@ public class WindowsReadingTests
     private readonly WindowsTrafficSource _source = new(TimeProvider.System, new ListLogger<WindowsTrafficSource>());
 
     [Fact]
+    public void Owner_of_an_open_tcp_port_is_found()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        using var listenerV6 = new TcpListener(IPAddress.IPv6Loopback, 0);
+        listenerV6.Start();
+        var portV6 = ((IPEndPoint)listenerV6.LocalEndpoint).Port;
+
+        var owner = Assert.Single(OpenTcpPorts.Read(), o => o.Port == port);
+        var ownerV6 = Assert.Single(OpenTcpPorts.Read(), o => o.Port == portV6);
+
+        Assert.Equal((IPAddress.Loopback, Environment.ProcessId), (owner.Address, owner.ProcessId));
+        Assert.Equal((IPAddress.IPv6Loopback, Environment.ProcessId), (ownerV6.Address, ownerV6.ProcessId));
+        Assert.StartsWith("GtpsGuard.Tests.exe (PID", owner.Describe());
+        Assert.Contains("IIS", new TcpListenerOwner(IPAddress.Any, 80, 4).Describe());
+    }
+
+    [Fact]
     public async Task Received_datagrams_are_counted()
     {
         using var receiver = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));

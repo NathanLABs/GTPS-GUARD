@@ -85,6 +85,8 @@ public sealed class VisitorTable
 
     public void Sweep() => Sweep(QuietTime);
 
+    public int CountWhere(Func<ClientAddress, bool> condition) => _visitors.Count(visitor => condition(visitor.Key));
+
     private bool TryMakeRoom()
     {
         lock (_roomLock)

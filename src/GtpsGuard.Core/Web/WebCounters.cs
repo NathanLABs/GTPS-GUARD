@@ -7,13 +7,28 @@ public sealed class WebCounters
     private long _requests;
     private long _upstreamFailures;
     private long _loginRefusals;
+    private Exception? _lastUpstreamError;
+    private Exception? _lastError;
 
     public void NoteRequest() => Interlocked.Increment(ref _requests);
 
     public void NoteRefusal(WebVerdict verdict) => Interlocked.Increment(ref _verdicts[(int)verdict]);
 
+    // yang ini berarti ada bug di GTPS-GUARD
+    public Exception? LastError
+    {
+        get => Volatile.Read(ref _lastError);
+        set => Volatile.Write(ref _lastError, value);
+    }
+
+    public Exception? LastUpstreamError => Volatile.Read(ref _lastUpstreamError);
+
     // web server gtps gak bisa dihubungi
-    public void NoteUpstreamFailure() => Interlocked.Increment(ref _upstreamFailures);
+    public void NoteUpstreamFailure(Exception? error)
+    {
+        Volatile.Write(ref _lastUpstreamError, error);
+        Interlocked.Increment(ref _upstreamFailures);
+    }
 
     // web server gtps sendiri yang nolak loginnya
     public void NoteLoginRefusal() => Interlocked.Increment(ref _loginRefusals);
