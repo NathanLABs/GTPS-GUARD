@@ -4,7 +4,7 @@ using GtpsGuard.Net;
 
 namespace GtpsGuard.Protection;
 
-public sealed record AccessLists(AddressSet Allowed, AddressSet Blocked);
+public sealed record AccessLists(AddressSet Allowed, AddressSet Blocked, AddressSet BlockedFromWeb);
 
 // gabungan config, perintah whitelist, dan ban yang masih jalan
 public sealed class AccessRules
@@ -14,7 +14,7 @@ public sealed class AccessRules
     private readonly BanList _bans;
     private readonly Lock _lock = new();
 
-    private AccessLists _current = new(AddressSet.Empty, AddressSet.Empty);
+    private AccessLists _current = new(AddressSet.Empty, AddressSet.Empty, AddressSet.Empty);
     private (AccessConfig? Config, IReadOnlyList<AddressRange>? Whitelist, int Bans) _source;
 
     public AccessRules(Func<GuardConfig> readConfig, StateStore state, BanList bans)
@@ -41,8 +41,13 @@ public sealed class AccessRules
 
             _source = source;
             var allowed = AddressSet.From([.. source.Config.Whitelist, .. source.Whitelist]);
-            var blocked = AddressSet.From([.. source.Config.Blacklist, .. _bans.Active.Select(ban => ban.Target)]);
-            Volatile.Write(ref _current, new AccessLists(allowed, blocked.Except(allowed)));
+            var bans = _bans.Active;
+            var blocked = Join(source.Config.Blacklist, bans.Where(ban => !ban.IsWebOnly)).Except(allowed);
+            var blockedFromWeb = bans.Any(ban => ban.IsWebOnly) ? Join(source.Config.Blacklist, bans).Except(allowed) : blocked;
+            Volatile.Write(ref _current, new AccessLists(allowed, blocked, blockedFromWeb));
         }
     }
+
+    private static AddressSet Join(IEnumerable<AddressRange> blacklist, IEnumerable<Ban> bans) =>
+        AddressSet.From([.. blacklist, .. bans.Select(ban => ban.Target)]);
 }

@@ -38,6 +38,18 @@ public sealed class AccessRulesTests : IDisposable
     }
 
     [Fact]
+    public void Ban_for_the_web_does_not_count_for_the_game()
+    {
+        _bans.Add(Range("198.51.100.1"), "web", isWebOnly: true);
+        _access.Refresh();
+
+        Assert.False(IsBlocked("198.51.100.1"));
+        Assert.True(_access.Current.BlockedFromWeb.Covers(Range("198.51.100.1")));
+        Assert.True(_access.Current.BlockedFromWeb.Covers(Range("203.0.113.8")));
+        Assert.False(_access.Current.BlockedFromWeb.Covers(Range("203.0.113.7")));
+    }
+
+    [Fact]
     public void Ban_applies_until_it_runs_out()
     {
         _bans.Add(Range("198.51.100.1"), "coba");

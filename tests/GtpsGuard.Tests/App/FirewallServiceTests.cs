@@ -19,6 +19,7 @@ public sealed class FirewallServiceTests : IAsyncLifetime
 
     private volatile GuardConfig _config = new();
     private volatile bool _isProtecting;
+    private volatile bool _isWebOpen;
     private HashSet<int> _rdpPorts = [3389];
 
     public FirewallServiceTests()
@@ -26,7 +27,7 @@ public sealed class FirewallServiceTests : IAsyncLifetime
         _bans = new BanList(() => _config.Ban, TimeProvider.System);
         _access = new AccessRules(() => _config, StateStore.Open(_folder.PathOf("state.json"), out _), _bans);
         _service = new FirewallService(
-            _firewall, _access, () => _config, () => _isProtecting, () => _rdpPorts, TimeProvider.System, _logger,
+            _firewall, _access, () => _config, () => _isProtecting, () => _isWebOpen, () => _rdpPorts, TimeProvider.System, _logger,
             writeEvery: TimeSpan.FromMilliseconds(400), lookEvery: TimeSpan.FromMilliseconds(600));
     }
 
@@ -164,7 +165,7 @@ public sealed class FirewallServiceTests : IAsyncLifetime
     [Fact]
     public async Task Web_ports_come_from_the_settings()
     {
-        _config = new GuardConfig { Web = new WebConfig { Ports = [8080] } };
+        _config = new GuardConfig { Web = new WebConfig { HttpPorts = [8080], HttpsPorts = [] } };
         Ban("203.0.113.7");
         _isProtecting = true;
 
@@ -172,6 +173,54 @@ public sealed class FirewallServiceTests : IAsyncLifetime
         await Until(() => _service.Status.Rules == 2);
 
         Assert.Contains(_firewall.Rules.Values, rule => rule.LocalPorts == "8080");
+    }
+
+    [Fact]
+    public async Task Web_ports_are_opened_as_long_as_the_proxy_runs_and_even_a_panic_leaves_them_open()
+    {
+        _isWebOpen = true;
+        await _service.StartAsync(Cancelled);
+        await Until(() => _firewall.Rules.Count == 1);
+
+        var rule = Assert.Single(_firewall.Rules).Value;
+        Assert.Equal((Environment.ProcessPath, "80,443"), (rule.AllowedProgram, rule.LocalPorts));
+        Assert.Equal(0, _service.Status.Rules);
+        await Until(() => _service.IsClear);
+
+        _isProtecting = true;
+        await Until(() => _firewall.Rules.Count == 2);
+        _isProtecting = false;
+        await Until(() => _service.IsClear);
+        Assert.Equal("GTPSGuard_Allow_Web", Assert.Single(_firewall.Rules).Key);
+
+        _isWebOpen = false;
+        await Until(() => _firewall.Rules.IsEmpty);
+    }
+
+    [Fact]
+    public async Task Real_web_server_is_closed_to_outsiders_while_protecting()
+    {
+        _isWebOpen = _isProtecting = true;
+
+        await _service.StartAsync(Cancelled);
+        await Until(() => _firewall.Rules.ContainsKey("GTPSGuard_Block_Upstream"));
+
+        var rule = _firewall.Rules["GTPSGuard_Block_Upstream"];
+        Assert.Equal(("8444", "*", ""), (rule.LocalPorts, rule.RemoteAddresses, rule.AllowedProgram));
+        Assert.Equal(1, _service.Status.Rules);
+    }
+
+    [Fact]
+    public async Task Ban_for_the_web_leaves_the_game_alone()
+    {
+        _bans.Add(Range("203.0.113.7"), "coba", isWebOnly: true);
+        _access.Refresh();
+        _isProtecting = true;
+
+        await _service.StartAsync(Cancelled);
+        await Until(() => _service.Status.Rules == 1);
+
+        Assert.Equal("GTPSGuard_Ban_TCP_01", Assert.Single(_firewall.Rules).Key);
     }
 
     [Fact]

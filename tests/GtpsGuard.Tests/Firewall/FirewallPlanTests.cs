@@ -63,6 +63,33 @@ public class FirewallPlanTests
         Assert.Equal("17091", Assert.Single(rules).LocalPorts);
     }
 
+    [Fact]
+    public void Ban_for_the_web_only_does_not_reach_the_game()
+    {
+        var rules = FirewallPlan.Create(Set("203.0.113.7"), [17091], [443], RdpPorts, Set("203.0.113.7", "198.51.100.1"));
+
+        Assert.Equal("203.0.113.7", rules.Single(r => r.Protocol == FirewallProtocol.Udp).RemoteAddresses);
+        Assert.Equal("198.51.100.1,203.0.113.7", rules.Single(r => r.Protocol == FirewallProtocol.Tcp).RemoteAddresses);
+    }
+
+    [Fact]
+    public void Only_our_own_program_gets_the_web_ports_and_never_a_remote_desktop_port()
+    {
+        var rule = Assert.Single(FirewallPlan.AllowWeb(@"C:\GTPS-GUARD\GTPS-GUARD.exe", [80, 3389, 443], RdpPorts));
+
+        Assert.Equal((@"C:\GTPS-GUARD\GTPS-GUARD.exe", "80,443"), (rule.AllowedProgram, rule.LocalPorts));
+        Assert.Empty(FirewallPlan.AllowWeb(@"C:\GTPS-GUARD\GTPS-GUARD.exe", [3389], RdpPorts));
+        Assert.Throws<ArgumentException>(() => FirewallPlan.AllowWeb("GTPS-GUARD.exe", [80], RdpPorts));
+    }
+
+    [Fact]
+    public void Real_web_server_is_closed_unless_it_shares_a_port_with_the_proxy_or_remote_desktop()
+    {
+        Assert.Equal("8444", Assert.Single(FirewallPlan.CloseUpstream(8444, [80, 443], RdpPorts)).LocalPorts);
+        Assert.Empty(FirewallPlan.CloseUpstream(443, [80, 443], RdpPorts));
+        Assert.Empty(FirewallPlan.CloseUpstream(50123, [80, 443], RdpPorts));
+    }
+
     [Theory]
     [InlineData("Ban_UDP_01", "17091", "203.0.113.7")]
     [InlineData("GTPSGuard_Ban_UDP_01", "", "203.0.113.7")]

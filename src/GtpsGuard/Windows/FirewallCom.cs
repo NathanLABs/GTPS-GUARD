@@ -7,6 +7,7 @@ internal static class FirewallCom
 {
     public const int Inbound = 1;
     public const int Block = 0;
+    public const int Allow = 1;
     public const int AllProfiles = int.MaxValue;
 
     public static INetFwPolicy2 CreatePolicy() => (INetFwPolicy2)Create("HNetCfg.FwPolicy2");
@@ -91,7 +92,7 @@ internal static class FirewallCom
 
         string Description { [return: MarshalAs(UnmanagedType.BStr)] get; [param: MarshalAs(UnmanagedType.BStr)] set; }
 
-        string ApplicationName { [return: MarshalAs(UnmanagedType.BStr)] get; [param: MarshalAs(UnmanagedType.BStr)] set; }
+        string? ApplicationName { [return: MarshalAs(UnmanagedType.BStr)] get; [param: MarshalAs(UnmanagedType.BStr)] set; }
 
         string ServiceName { [return: MarshalAs(UnmanagedType.BStr)] get; [param: MarshalAs(UnmanagedType.BStr)] set; }
 

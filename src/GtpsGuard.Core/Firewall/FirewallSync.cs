@@ -10,6 +10,9 @@ public sealed class FirewallSync(IFirewall firewall, ILogger logger)
 
     public int Count => _written.Count;
 
+    // aturan izin buat port web gak ikut dihitung
+    public int Blocking => _written.Keys.Count(name => name != FirewallPlan.AllowWebName);
+
     // false = ada yang gagal, panggil lagi nanti
     public bool Apply(IReadOnlyList<FirewallRule> wanted)
     {

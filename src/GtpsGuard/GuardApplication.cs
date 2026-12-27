@@ -159,7 +159,7 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
             s.GetRequiredService<ModeController>(), s.GetRequiredService<ProtectionChecks>().Run))
         .AddSingleton(s => new FirewallService(
             s.GetRequiredService<IFirewall>(), s.GetRequiredService<AccessRules>(), () => config.Current,
-            s.GetRequiredService<Func<bool>>(), RdpPorts.Read, _time, s.GetRequiredService<ILogger<FirewallService>>()))
+            s.GetRequiredService<Func<bool>>(), () => false, RdpPorts.Read, _time, s.GetRequiredService<ILogger<FirewallService>>()))
         .AddSingleton(s => new ProtectionService(
             s.GetRequiredService<UdpFilterHost>(), s.GetRequiredService<AccessRules>(),
             s.GetRequiredService<ModeController>(), s.GetRequiredService<BanList>(),

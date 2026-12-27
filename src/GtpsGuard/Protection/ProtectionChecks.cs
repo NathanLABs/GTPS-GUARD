@@ -32,7 +32,7 @@ internal sealed class ProtectionChecks(
             ? new("Remote Desktop", CheckOutcome.Passed, $"port {string.Join(", ", rdpPorts.Order())} tidak disentuh", IsRequired: true)
             : new(
                 "Remote Desktop", CheckOutcome.Failed, $"port {string.Join(", ", conflicts)} dipakai Remote Desktop",
-                "Hapus port itu dari game.udpPorts dan web.ports, lalu ketik reload", IsRequired: true);
+                "Hapus port itu dari game.udpPorts, web.httpPorts, dan web.httpsPorts, lalu ketik reload", IsRequired: true);
     }
 
     private CheckResult CheckDriver()

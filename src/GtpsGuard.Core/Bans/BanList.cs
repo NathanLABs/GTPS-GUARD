@@ -3,7 +3,7 @@ using GtpsGuard.Net;
 
 namespace GtpsGuard.Bans;
 
-public sealed record Ban(AddressRange Target, TimeSpan Left, string Reason);
+public sealed record Ban(AddressRange Target, TimeSpan Left, string Reason, bool IsWebOnly = false);
 
 public sealed class BanList(Func<BanConfig> readConfig, TimeProvider time, int capacity = 10_000)
 {
@@ -23,7 +23,8 @@ public sealed class BanList(Func<BanConfig> readConfig, TimeProvider time, int c
         }
     }
 
-    public Ban Add(AddressRange target, string reason, TimeSpan? duration = null)
+    // ban web gak ikut mutusin orang yang lagi main dari alamat yang sama
+    public Ban Add(AddressRange target, string reason, TimeSpan? duration = null, bool isWebOnly = false)
     {
         lock (_lock)
         {
@@ -33,12 +34,15 @@ public sealed class BanList(Func<BanConfig> readConfig, TimeProvider time, int c
             var step = _entries.TryGetValue(target, out var before) ? before.Step + 1 : 0;
             var length = duration ?? TimeSpan.FromMinutes(steps[Math.Min(step, steps.Count - 1)]);
 
+            if (isWebOnly && before is { IsWebOnly: false } && LeftOf(before) > TimeSpan.Zero)
+                return Describe(target, before);
+
             if (before is null && _entries.Count >= capacity)
                 _entries.Remove(_entries.MinBy(e => LeftOf(e.Value)).Key);
 
-            _entries[target] = new Entry(step, time.GetTimestamp(), length, reason);
+            _entries[target] = new Entry(step, time.GetTimestamp(), length, reason, isWebOnly);
             _version++;
-            return new Ban(target, length, reason);
+            return new Ban(target, length, reason, isWebOnly);
         }
     }
 
@@ -85,9 +89,9 @@ public sealed class BanList(Func<BanConfig> readConfig, TimeProvider time, int c
 
     private TimeSpan LeftOf(Entry entry) => entry.Length - time.GetElapsedTime(entry.StartedAt);
 
-    private Ban Describe(AddressRange target, Entry entry) => new(target, LeftOf(entry), entry.Reason);
+    private Ban Describe(AddressRange target, Entry entry) => new(target, LeftOf(entry), entry.Reason, entry.IsWebOnly);
 
-    private sealed class Entry(int step, long startedAt, TimeSpan length, string reason)
+    private sealed class Entry(int step, long startedAt, TimeSpan length, string reason, bool isWebOnly)
     {
         public int Step => step;
 
@@ -96,6 +100,8 @@ public sealed class BanList(Func<BanConfig> readConfig, TimeProvider time, int c
         public TimeSpan Length => length;
 
         public string Reason => reason;
+
+        public bool IsWebOnly => isWebOnly;
 
         public bool HasEnded { get; set; }
     }

@@ -29,6 +29,27 @@ public class BanListTests
     }
 
     [Fact]
+    public void Ban_for_the_web_never_weakens_a_full_ban()
+    {
+        _bans.Add(Visitor, "perintah ban", TimeSpan.FromHours(5));
+
+        var ban = _bans.Add(Visitor, "web", isWebOnly: true);
+
+        Assert.False(ban.IsWebOnly);
+        Assert.Equal(TimeSpan.FromHours(5), Assert.Single(_bans.Active).Left);
+    }
+
+    [Fact]
+    public void Full_ban_takes_over_from_a_ban_for_the_web()
+    {
+        Assert.True(_bans.Add(Visitor, "web", isWebOnly: true).IsWebOnly);
+
+        _bans.Add(Visitor, "perintah ban");
+
+        Assert.False(Assert.Single(_bans.Active).IsWebOnly);
+    }
+
+    [Fact]
     public void Ban_ends_by_itself()
     {
         _bans.Add(Visitor, "coba");

@@ -39,6 +39,8 @@ public sealed class WindowsFirewallTests : IDisposable
     {
         WindowsFirewall.Prepare(Rule(1, "17091,17092", Addresses));
         WindowsFirewall.Prepare(new FirewallRule("GTPSGuard_Tes_TCP", FirewallProtocol.Tcp, "80", "203.0.113.7"));
+        WindowsFirewall.Prepare(FirewallRule.CloseToOutsiders("GTPSGuard_Tes_Tutup", 8444));
+        WindowsFirewall.Prepare(FirewallRule.Allow("GTPSGuard_Tes_Izin", Environment.ProcessPath!, "80,443"));
     }
 
     [Theory]
@@ -63,6 +65,20 @@ public sealed class WindowsFirewallTests : IDisposable
         Assert.Equal(0, rule.Action);
         Assert.True(rule.Enabled);
         Assert.Equal(6, ((string)rule.RemoteAddresses).Split(',').Length);
+    }
+
+    [Fact(Skip = Machine.NeedsAdministrator, SkipUnless = nameof(Machine.IsAdministrator), SkipType = typeof(Machine))]
+    public void Web_rules_open_one_program_and_close_one_port()
+    {
+        _firewall.Write(FirewallRule.Allow("GTPSGuard_Tes_1", Environment.ProcessPath!, "80"));
+        _firewall.Write(FirewallRule.Allow("GTPSGuard_Tes_1", Environment.ProcessPath!, "80,443"));
+        _firewall.Write(FirewallRule.CloseToOutsiders("GTPSGuard_Tes_2", 8444));
+
+        dynamic open = FindRule("GTPSGuard_Tes_1");
+        Assert.Equal((1, "80,443"), ((int)open.Action, (string)open.LocalPorts));
+        Assert.Equal(Environment.ProcessPath, (string)open.ApplicationName, ignoreCase: true);
+        dynamic closed = FindRule("GTPSGuard_Tes_2");
+        Assert.Equal((0, 6, "8444", "*"), ((int)closed.Action, (int)closed.Protocol, (string)closed.LocalPorts, (string)closed.RemoteAddresses));
     }
 
     [Fact(Skip = Machine.NeedsAdministrator, SkipUnless = nameof(Machine.IsAdministrator), SkipType = typeof(Machine))]

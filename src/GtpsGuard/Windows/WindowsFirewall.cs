@@ -64,6 +64,8 @@ internal sealed class WindowsFirewall : IFirewall
 
                 existing.LocalPorts = rule.LocalPorts;
                 existing.RemoteAddresses = rule.RemoteAddresses;
+                if (rule.AllowedProgram.Length > 0)
+                    existing.ApplicationName = rule.AllowedProgram;
                 Marshal.FinalReleaseComObject(existing);
                 return true;
             });
@@ -90,22 +92,26 @@ internal sealed class WindowsFirewall : IFirewall
     internal static FirewallCom.INetFwRule Prepare(FirewallRule wanted)
     {
         var rule = FirewallCom.CreateRule();
+        var action = wanted.AllowedProgram.Length > 0 ? FirewallCom.Allow : FirewallCom.Block;
         rule.Name = wanted.Name;
         rule.Description = Description;
         rule.Protocol = (int)wanted.Protocol;
         rule.LocalPorts = wanted.LocalPorts;
         rule.RemoteAddresses = wanted.RemoteAddresses;
+        if (action == FirewallCom.Allow)
+            rule.ApplicationName = wanted.AllowedProgram;
         rule.Direction = FirewallCom.Inbound;
-        rule.Action = FirewallCom.Block;
+        rule.Action = action;
         rule.Profiles = FirewallCom.AllProfiles;
         rule.Enabled = true;
 
         var isAsWanted = rule.Protocol == (int)wanted.Protocol
             && rule.LocalPorts == wanted.LocalPorts
             && rule.Direction == FirewallCom.Inbound
-            && rule.Action == FirewallCom.Block
+            && rule.Action == action
+            && string.Equals(rule.ApplicationName ?? "", wanted.AllowedProgram, StringComparison.OrdinalIgnoreCase)
             && rule.Enabled
-            && ReadAddresses(rule.RemoteAddresses).Ranges.SequenceEqual(ReadAddresses(wanted.RemoteAddresses).Ranges);
+            && AreSameAddresses(rule.RemoteAddresses, wanted.RemoteAddresses);
 
         return isAsWanted
             ? rule
@@ -132,6 +138,11 @@ internal sealed class WindowsFirewall : IFirewall
             return null;
         }
     }
+
+    private static bool AreSameAddresses(string read, string wanted) =>
+        read == FirewallRule.Everyone || wanted == FirewallRule.Everyone
+            ? read == wanted
+            : ReadAddresses(read).Ranges.SequenceEqual(ReadAddresses(wanted).Ranges);
 
     private static AddressSet ReadAddresses(string text) => AddressSet.From(text.Split(',').Select(ReadRange));
 
