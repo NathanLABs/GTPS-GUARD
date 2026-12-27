@@ -6,6 +6,13 @@ Format file ini mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.
 
 ### Ditambahkan
 
+- Proxy web di depan `.exe` GTPS untuk port 80 dan 443. Isi login tidak diubah, dan IP asli diteruskan lewat `X-Forwarded-For`.
+- Batas request, koneksi baru, dan koneksi bersamaan per IP, dengan jatah terpisah untuk login, file game, dan halaman lain.
+- Penahan slowloris: batas waktu header, koneksi diam, kecepatan minimum, dan ukuran request.
+- Ban otomatis khusus web untuk alamat yang terus melanggar.
+- Sertifikat `.pfx`, boleh lebih dari satu, yang dimuat ulang sendiri saat filenya diganti.
+- Pilihan `--secret` untuk menyimpan password dengan enkripsi Windows, dan `--pem` untuk mengubah `.crt` dan `.key` menjadi `.pfx`.
+- `selftest` memeriksa port, sertifikat, web server GTPS, dan jalur login.
 - Mode `protect` yang harus disetujui dengan `confirm` dalam 5 menit. Mode kembali sendiri ke `monitor` kalau tidak disetujui, atau kalau jumlah pemain anjlok.
 - Filter paket game (UDP) memakai WinDivert: batas paket dan data per IP, batas koneksi per IP, dan perlindungan slot server dari permintaan masuk palsu.
 - Perintah `ban` dan `unban` dengan lama 10 menit, 1 jam, lalu 24 jam, yang berakhir sendiri.

@@ -23,7 +23,7 @@ Setelah mengubah file ini, simpan lalu ketik `reload` di jendela GTPS-GUARD. Tid
 
 Mode juga bisa diganti lewat perintah `mode protect` dan `mode monitor`. Yang dipakai adalah keputusan terakhir. Kalau Anda mengetik `mode protect` padahal di file tertulis `monitor`, GTPS-GUARD tetap memakai `protect` setelah restart, sampai Anda mengganti salah satunya lagi.
 
-Mode `protect` dengan batas yang belum pernah dicoba harus disetujui dengan perintah `confirm` dalam 5 menit. Kalau tidak, mode kembali ke `monitor`. Ini juga berlaku setelah Anda mengubah `game` atau `udpFilter`. `confirm` ditolak selama filternya belum jalan, karena berarti batasnya juga belum dicoba.
+Mode `protect` dengan batas yang belum pernah dicoba harus disetujui dengan perintah `confirm` dalam 5 menit. Kalau tidak, mode kembali ke `monitor`. Ini juga berlaku setelah Anda mengubah `game`, `udpFilter`, alamat web, atau jatah per IP untuk web. `confirm` ditolak selama filternya belum jalan, karena berarti batasnya juga belum dicoba.
 
 ## game
 
@@ -50,11 +50,75 @@ Kalau `slots` diisi terlalu kecil, GTPS-GUARD memakai jumlah pemain yang terliha
 
 ## web
 
+Proxy di depan web server GTPS. Bacalah [web.md](web.md) dulu sebelum menyalakannya, karena port web di `.exe` GTPS harus dipindah.
+
 | Pengaturan | Bawaan | Nilai yang boleh |
 |---|---|---|
-| `ports` | `[80, 443]` | 1 sampai 16 port, masing-masing 1 sampai 65535 |
+| `enabled` | `false` | `true`, `false` |
+| `listenAddress` | `""` | alamat IP server ini, atau `""` untuk semua alamat |
+| `httpPorts` | `[80]` | sampai 16 port, boleh kosong `[]` |
+| `httpsPorts` | `[443]` | sampai 16 port, boleh kosong `[]` |
+| `upstream` | `"https://127.0.0.1:8444"` | alamat web server GTPS, diawali `http://` atau `https://` |
+| `certificates` | `[]` | paling banyak 20 file `.pfx` |
+| `trustedProxies` | `[]` | paling banyak 5000 alamat atau jaringan |
+| `loginPaths` | `["/growtopia/server_data.php", "/player/"]` | paling banyak 100 alamat |
+| `assetPaths` | `["/cache/", "/growtopia/cache/"]` | paling banyak 100 alamat |
 
-Port web dan login. Di versi ini daftar tersebut hanya dipakai untuk memblokir alamat yang diban. Port Remote Desktop tidak boleh ditulis di sini.
+Walau `enabled` masih `false`, `httpPorts` dan `httpsPorts` tetap dipakai untuk memblokir alamat yang diban lewat Windows Firewall. Port Remote Desktop tidak boleh ditulis di sini.
+
+Kalau ada beberapa file di `certificates`, yang dipakai adalah yang namanya cocok dengan alamat yang dibuka pengunjung. Kalau tidak ada yang cocok, yang pertama dipakai. Lokasi file dihitung dari folder `config.json`.
+
+`loginPaths` adalah alamat yang dibuka game saat login, dan `assetPaths` alamat file yang diunduh game. Yang diakhiri garis miring berarti semua isi folder itu. Huruf besar dan kecil dianggap sama.
+
+Kalau `listenAddress`, port, `upstream`, `certificates`, `timeouts`, `connections`, atau `bodyKilobytes` diubah, proxy dinyalakan ulang saat `reload` dan koneksi yang sedang terbuka terputus. Pengaturan lain langsung berlaku.
+
+### web.limits
+
+| Pengaturan | Bawaan | Nilai yang boleh |
+|---|---|---|
+| `requestsPerSecondPerIp` | `30` | 1 sampai 100000 |
+| `loginsPerSecondPerIp` | `30` | 1 sampai 100000 |
+| `assetsPerSecondPerIp` | `300` | 1 sampai 100000 |
+| `newConnectionsPerSecondPerIp` | `50` | 1 sampai 100000 |
+| `connectionsPerIp` | `200` | 10 sampai 100000 |
+| `connections` | `4000` | 100 sampai 60000 |
+| `upstreamRequests` | `100` | 4 sampai 10000 |
+| `bodyKilobytes` | `1024` | 16 sampai 102400 |
+| `refusedPerMinuteToBan` | `600` | 0, atau 30 sampai 100000 |
+
+Halaman biasa, login, dan file game punya jatah masing-masing. Jadi orang yang membanjiri halaman web tidak menghabiskan jatah login pemain lain di IP yang sama. Jatah yang tidak terpakai terkumpul sampai 10 detik: dengan nilai `30`, satu IP boleh mengirim 300 request sekaligus, lalu 30 per detik.
+
+Batas ini sengaja longgar karena ratusan pemain HP bisa memakai satu IP. Untuk IPv6, satu jaringan /64 dihitung sebagai satu IP.
+
+`connections` adalah jumlah koneksi web untuk semua pengunjung. Makin sedikit tempat yang kosong, makin kecil jatah tiap IP, dan seperenam belas tempat terakhir disimpan untuk alamat yang pernah main di server Anda. Satu koneksi HTTPS memakai sekitar 50 KB memori.
+
+`upstreamRequests` membatasi berapa request yang dikerjakan `.exe` GTPS pada saat yang sama. Sisanya antre paling lama 10 detik. Seperempat tempatnya disimpan untuk alamat yang pernah main. Kecilkan kalau web server Anda hanya kuat menangani sedikit request.
+
+`refusedPerMinuteToBan` mengatur ban otomatis: alamat yang ditolak sebanyak itu dalam semenit diban dari web, 10 menit untuk yang pertama. Alamat yang ada pemainnya selalu mendapat ban paling pendek. Isi `0` untuk mematikannya.
+
+### web.timeouts
+
+| Pengaturan | Bawaan | Nilai yang boleh |
+|---|---|---|
+| `headersSeconds` | `10` | 2 sampai 60 |
+| `idleSeconds` | `15` | 2 sampai 300 |
+| `upstreamSeconds` | `30` | 5 sampai 600 |
+| `slowestBytesPerSecond` | `240` | 1 sampai 100000 |
+
+Ini penahan slowloris, yaitu serangan yang membuka banyak koneksi lalu mengirim data sepelan mungkin. Koneksi ditutup kalau header belum lengkap dalam `headersSeconds`, kalau diam selama `idleSeconds`, atau kalau datanya lebih lambat dari `slowestBytesPerSecond` selama lebih dari 5 detik.
+
+`upstreamSeconds` adalah lamanya menunggu jawaban dari `.exe` GTPS.
+
+### Kenapa request web ditolak
+
+| Tulisan | Artinya |
+|---|---|
+| diban | alamatnya diban atau ada di `blacklist` |
+| request terlalu cepat | melewati salah satu dari tiga jatah request per IP |
+| koneksi baru terlalu cepat | melewati `newConnectionsPerSecondPerIp` |
+| koneksi dari satu IP kebanyakan | mencapai `connectionsPerIp`, atau jatahnya mengecil karena tempat hampir habis |
+| koneksi web penuh | mencapai `connections` |
+| web server game penuh | antrean ke `.exe` GTPS penuh atau terlalu lama |
 
 ## udpFilter
 
@@ -114,6 +178,8 @@ Alamat juga bisa ditambahkan tanpa menyentuh file ini, dengan `whitelist add 203
 | `forgetAfterHours` | `24` | 1 sampai 720 |
 
 Lama ban untuk alamat yang sama: pertama 10 menit, kedua 1 jam, ketiga dan seterusnya 24 jam. Kalau alamat itu bersih selama `forgetAfterHours` setelah ban terakhirnya selesai, hitungannya mulai dari awal lagi.
+
+Ban otomatis dari proxy web hanya menutup web. Orang yang sedang main dari alamat yang sama tidak terputus.
 
 Ban hilang kalau GTPS-GUARD dimatikan. Untuk blokir permanen, pakai `access.blacklist`.
 
@@ -177,3 +243,13 @@ Untuk kembali ke pengaturan bawaan, hentikan GTPS-GUARD, hapus `config.json`, `c
 File ini dibuat GTPS-GUARD sendiri di sebelah `config.json`. Isinya mode terakhir yang Anda pilih lewat perintah, batas yang sudah Anda setujui dengan `confirm`, dan alamat dari perintah `whitelist add`. Anda tidak perlu mengubahnya.
 
 Kalau file ini rusak, GTPS-GUARD menyala di mode `monitor` dan memberi tahu Anda. Isi lamanya disalin ke `config.state.rusak.json`, jadi alamat whitelist Anda masih bisa dilihat di sana.
+
+## File config.secrets.json
+
+Berisi password yang disimpan lewat `--secret` atau `--pem`, dienkripsi dengan DPAPI milik Windows. File ini hanya bisa dibuka Administrator di komputer yang sama. Kalau server dipindah, jalankan `--secret` lagi di komputer barunya.
+
+Setiap password juga bisa diberikan lewat environment variable, dan nilainya dipakai lebih dulu:
+
+| Nama untuk `--secret` | Environment variable | Isinya |
+|---|---|---|
+| `cert-password` | `GTPSGUARD_CERT_PASSWORD` | password file `.pfx` di `web.certificates` |
