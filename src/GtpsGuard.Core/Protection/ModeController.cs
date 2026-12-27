@@ -159,11 +159,17 @@ public sealed class ModeController
     {
         var config = _readConfig();
         var filter = config.UdpFilter;
-        return filter.Enabled
+        var web = config.Web;
+        return DescribeGameLimits(config, filter) + (web.Enabled
+            ? $"; web {string.Join(',', web.Ports)} ke {web.Upstream}, per ip {web.Limits.RequestsPerSecondPerIp} request, "
+                + $"{web.Limits.LoginsPerSecondPerIp} login, {web.Limits.AssetsPerSecondPerIp} aset, {web.Limits.ConnectionsPerIp} koneksi"
+            : "");
+    }
+
+    private static string DescribeGameLimits(GuardConfig config, UdpFilterConfig filter) => filter.Enabled
             ? $"udp {string.Join(',', config.Game.UdpPorts)}; slot {config.Game.Slots}; "
                 + $"per ip {filter.PacketsPerSecondPerIp} paket, {filter.KilobytesPerSecondPerIp} KB, {filter.ConnectionsPerIp} koneksi"
             : "tanpa filter udp";
-    }
 
     private void Save(Func<GuardState, GuardState> change)
     {

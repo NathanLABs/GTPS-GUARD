@@ -5,6 +5,7 @@ using GtpsGuard.Firewall;
 using GtpsGuard.Net;
 using GtpsGuard.Protection;
 using GtpsGuard.Tests.Support;
+using GtpsGuard.Web;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 
@@ -30,7 +31,7 @@ public sealed class ProtectionServiceTests : IDisposable
         _modes = new ModeController(() => _config, default, state, _time, new ListLogger<ModeController>());
         _service = new ProtectionService(
             _host, new AccessRules(() => _config, state, _bans), _modes, _bans,
-            () => new FirewallStatus(0, IsEffective: true), () => _config, _time, _logger);
+            () => new FirewallStatus(0, IsEffective: true), () => WebSnapshot.None, () => _config, _time, _logger);
     }
 
     public void Dispose()

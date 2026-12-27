@@ -5,6 +5,7 @@ using GtpsGuard.Firewall;
 using GtpsGuard.Monitoring;
 using GtpsGuard.Net;
 using GtpsGuard.Protection;
+using GtpsGuard.Web;
 
 namespace GtpsGuard.Tests.Commands;
 
@@ -40,6 +41,46 @@ public class StatusTextTests
         Assert.Equal(
             "PROTECT | UDP 35.250 paket/dtk | dibuang 33.900/dtk | masuk 12,3 Mbps | TCP 45 | pemain 12 | ADA SERANGAN",
             StatusText.OneLine(Blocking, Busy));
+    }
+
+    [Fact]
+    public void Web_is_part_of_the_status_once_the_proxy_is_on()
+    {
+        var web = WebSnapshot.None with
+        {
+            Status = new WebStatus(WebState.Running), RequestsPerSecond = 120, RefusedPerSecond = 40, Connections = 35, ActiveAddresses = 50
+        };
+
+        Assert.Equal(
+            "MONITOR | UDP 35.250 paket/dtk | web 120 req/dtk | masuk 12,3 Mbps | TCP 45 | pemain 12 | IP aktif 50 | ADA SERANGAN",
+            StatusText.OneLine(Watching with { Web = web }, Busy));
+        Assert.Contains("| web 120 req/dtk (ditolak 40/dtk) |", StatusText.OneLine(Blocking with { Web = web }, Busy));
+        Assert.Contains(
+            "| web TIDAK JALAN |",
+            StatusText.OneLine(Watching with { Web = web with { Status = new WebStatus(WebState.Failed, "port dipakai", "pindahkan") } }, Busy));
+    }
+
+    [Fact]
+    public void Full_status_explains_the_web_proxy()
+    {
+        var counters = new WebCounters();
+        for (var i = 0; i < 3; i++)
+            counters.NoteRefusal(WebVerdict.RequestsTooFast);
+        var web = WebSnapshot.None with
+        {
+            Status = new WebStatus(WebState.Running), RequestsPerSecond = 12.34, Connections = 35, Counts = counters.Read(),
+            CertificateWarning = "sertifikat a.pfx sudah kedaluwarsa"
+        };
+
+        Assert.Contains("dimatikan di pengaturan (web.enabled)", StatusText.Full(Status));
+        var text = StatusText.Full(Status with { Protection = Watching with { Web = web } });
+        Assert.Contains("jalan di port 80, 443, diteruskan ke https://127.0.0.1:8444", text);
+        Assert.Contains("12,3 per detik, 3 akan ditolak kalau protect menyala", text);
+        Assert.Contains("request terlalu cepat 3", text);
+        Assert.Contains("sertifikat a.pfx sudah kedaluwarsa", text);
+        Assert.Contains(
+            "TIDAK JALAN, port dipakai. pindahkan",
+            StatusText.Full(Status with { Protection = Watching with { Web = web with { Status = new WebStatus(WebState.Failed, "port dipakai", "pindahkan") } } }));
     }
 
     [Fact]

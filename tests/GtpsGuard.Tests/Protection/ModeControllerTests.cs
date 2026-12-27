@@ -261,6 +261,22 @@ public sealed class ModeControllerTests : IDisposable
     }
 
     [Fact]
+    public void Turning_on_the_web_proxy_or_changing_its_limits_has_to_be_confirmed_too()
+    {
+        _modes.Switch(GuardMode.Protect);
+        _modes.Confirm();
+
+        _config = _config with { Web = new WebConfig { Enabled = true } };
+        _modes.CheckLimits();
+        Assert.NotNull(_modes.ConfirmTimeLeft);
+        _modes.Confirm();
+
+        _config = _config with { Web = _config.Web with { Limits = new WebLimitsConfig { LoginsPerSecondPerIp = 1 } } };
+        _modes.CheckLimits();
+        Assert.NotNull(_modes.ConfirmTimeLeft);
+    }
+
+    [Fact]
     public void Going_back_to_the_confirmed_limits_needs_no_confirmation()
     {
         var confirmed = _config;

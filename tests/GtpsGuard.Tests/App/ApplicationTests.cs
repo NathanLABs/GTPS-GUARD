@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using GtpsGuard.Tests.App.Web;
 using GtpsGuard.Tests.Support;
 
 namespace GtpsGuard.Tests.App;
@@ -79,6 +80,73 @@ public sealed class ApplicationTests : IDisposable
         Assert.Equal(3, await tooEarly.WaitForExit());
         app.Type("exit");
         await app.WaitForExit();
+    }
+
+    [Fact]
+    public async Task Web_proxy_runs_in_the_real_program_and_login_survives_a_panic()
+    {
+        await using var game = new GameWebServer();
+        var port = WebProxyFixture.FindFreePort();
+        File.WriteAllText(_configPath, $$"""
+            {
+              "web": {
+                "enabled": true, "listenAddress": "127.0.0.1", "httpPorts": [{{port}}], "httpsPorts": [],
+                "upstream": "{{game.Address.GetLeftPart(UriPartial.Authority)}}"
+              }
+            }
+            """);
+        using var app = Start();
+        await app.WaitForOutput($"Proxy web jalan di port {port}");
+        app.Type("panic");
+        await app.WaitForOutput("Semua pemblokiran sudah dimatikan");
+
+        await using (var visitor = await RawVisitor.ConnectAsync(port))
+        {
+            await visitor.WriteAsync("POST /growtopia/server_data.php HTTP/1.1\r\nHost: a\r\nContent-Length: 3\r\n\r\nabc");
+            Assert.Contains("server|", (await visitor.ReadAsync()).Text);
+        }
+
+        app.Type("selftest");
+        await app.WaitForOutput("Proxy web: jalan di port");
+        await app.WaitForOutput("Jalur login: /growtopia/server_data.php menjawab alamat server game");
+        app.Type("status");
+        await app.WaitForOutput("diteruskan ke http://127.0.0.1");
+        app.Type("exit");
+        Assert.Equal(0, await app.WaitForExit());
+        Assert.DoesNotContain("Proxying", app.Output);
+    }
+
+    [Fact]
+    public async Task Secret_is_stored_from_the_command_line_and_used_for_the_certificate()
+    {
+        await using var game = new GameWebServer();
+        var port = WebProxyFixture.FindFreePort();
+        File.WriteAllBytes(_folder.PathOf("a.pfx"), TestCertificates.CreatePfx(["a.id"]));
+        File.WriteAllText(_configPath, $$"""
+            {
+              "web": {
+                "enabled": true, "listenAddress": "127.0.0.1", "httpPorts": [], "httpsPorts": [{{port}}], "certificates": ["a.pfx"],
+                "upstream": "{{game.Address.GetLeftPart(UriPartial.Authority)}}"
+              }
+            }
+            """);
+        using var app = Start();
+        await app.WaitForOutput("password untuk a.pfx belum diisi");
+
+        using (var secret = new RunningApp("--config", _configPath, "--secret", "cert-password"))
+        {
+            secret.Type(TestCertificates.Password);
+            Assert.Equal(0, await secret.WaitForExit());
+            Assert.Contains("sudah disimpan", secret.Output);
+        }
+
+        await app.WaitForOutput($"Proxy web jalan di port {port}");
+        await using var visitor = await RawVisitor.ConnectAsync(port, secureName: "a.id");
+        await visitor.GetAsync();
+        Assert.Equal(200, (await visitor.ReadAsync()).Status);
+        app.Type("exit");
+        await app.WaitForExit();
+        Assert.DoesNotContain(TestCertificates.Password, string.Join('\n', ReadLog()) + app.Output);
     }
 
     [Fact]

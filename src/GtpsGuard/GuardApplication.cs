@@ -7,8 +7,10 @@ using GtpsGuard.Filtering;
 using GtpsGuard.Firewall;
 using GtpsGuard.Logging;
 using GtpsGuard.Monitoring;
+using GtpsGuard.Net;
 using GtpsGuard.Protection;
 using GtpsGuard.Terminal;
+using GtpsGuard.Web;
 using GtpsGuard.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -119,6 +121,10 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
         builder.Logging
             .SetMinimumLevel(LogLevel.Trace)
             .AddFilter("Microsoft", LogLevel.Warning)
+
+            // dua ini nyatet tiap request, pas diserang bisa jutaan baris
+            .AddFilter("Microsoft.AspNetCore", LogLevel.None)
+            .AddFilter("Yarp", LogLevel.None)
             .AddProvider(new LineLoggerProvider(file, LogLine.ForFile, () => config.Current.Logging.Level, _time))
             .AddProvider(new LineLoggerProvider(screen, LogLine.ForConsole, () => config.Current.Logging.Level, _time));
 
@@ -134,6 +140,7 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
             .AddSingleton<Func<GuardConfig>>(() => config.Current);
 
         AddProtection(builder.Services);
+        AddWeb(builder.Services);
         AddMonitoring(builder.Services, screen);
         AddCommands(builder.Services, file, screen);
         return builder.Build();
@@ -154,16 +161,19 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
         .AddSingleton<Func<bool>>(s => () => s.GetRequiredService<ModeController>().Current == GuardMode.Protect)
         .AddSingleton(s => new ProtectionChecks(
             config, s.GetRequiredService<IPacketDriver>(), s.GetRequiredService<IFirewall>(),
-            () => Environment.IsPrivilegedProcess, OpenUdpPorts.Read, RdpPorts.Read))
+            () => Environment.IsPrivilegedProcess, OpenUdpPorts.Read, RdpPorts.Read,
+            () => s.GetRequiredService<WebChecks>().RunAsync().GetAwaiter().GetResult()))
         .AddSingleton(s => new ProtectGate(
             s.GetRequiredService<ModeController>(), s.GetRequiredService<ProtectionChecks>().Run))
         .AddSingleton(s => new FirewallService(
             s.GetRequiredService<IFirewall>(), s.GetRequiredService<AccessRules>(), () => config.Current,
-            s.GetRequiredService<Func<bool>>(), () => false, RdpPorts.Read, _time, s.GetRequiredService<ILogger<FirewallService>>()))
+            s.GetRequiredService<Func<bool>>(),
+            () => s.GetRequiredService<WebProxyHost>().Status.State == WebState.Running, RdpPorts.Read, _time, s.GetRequiredService<ILogger<FirewallService>>()))
         .AddSingleton(s => new ProtectionService(
             s.GetRequiredService<UdpFilterHost>(), s.GetRequiredService<AccessRules>(),
             s.GetRequiredService<ModeController>(), s.GetRequiredService<BanList>(),
-            () => s.GetRequiredService<FirewallService>().Status, () => config.Current, _time,
+            () => s.GetRequiredService<FirewallService>().Status, () => s.GetRequiredService<WebProxyHost>().Snapshot,
+            () => config.Current, _time,
             s.GetRequiredService<ILogger<ProtectionService>>()))
         .AddHostedService(s => s.GetRequiredService<ProtectionService>())
         .AddHostedService(s => s.GetRequiredService<FirewallService>())
@@ -174,6 +184,19 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
             s.GetRequiredService<IPacketDriver>(), s.GetRequiredService<UdpFilterHost>(), () => config.Current,
             s.GetRequiredService<Func<bool>>(), kill: Process.GetCurrentProcess().Kill, _time,
             s.GetRequiredService<ILogger<UdpFilterService>>()));
+
+    private void AddWeb(IServiceCollection services) => services
+        .AddSingleton<WebProxyHost>()
+        .AddSingleton<WebOffenders>()
+        .AddSingleton<WebProxyParts>()
+        .AddSingleton<WebChecks>()
+        .AddSingleton(new SecretStore(SecretStore.PathFor(config.FilePath)))
+        .AddSingleton<Func<ClientAddress, bool>>(s => s.GetRequiredService<UdpFilterHost>().Flows.IsRegular)
+        .AddHostedService(s => new WebProxyService(
+            s.GetRequiredService<WebProxyParts>(), Path.GetDirectoryName(config.FilePath)!,
+            () => s.GetRequiredService<SecretStore>().Read(SecretStore.CertificatePassword),
+            s.GetRequiredService<ILogger<WebProxyService>>()))
+        .AddHostedService<WebMonitorService>();
 
     private void AddMonitoring(IServiceCollection services, BackgroundLineWriter screen) => services
         .AddSingleton<WindowsTrafficSource>()

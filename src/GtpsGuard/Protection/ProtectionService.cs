@@ -3,6 +3,7 @@ using GtpsGuard.Configuration;
 using GtpsGuard.Filtering;
 using GtpsGuard.Firewall;
 using GtpsGuard.Hosting;
+using GtpsGuard.Web;
 using Microsoft.Extensions.Logging;
 
 namespace GtpsGuard.Protection;
@@ -10,7 +11,7 @@ namespace GtpsGuard.Protection;
 // pekerjaan rutin tiap detik, di luar jalur paket
 internal sealed class ProtectionService(
     UdpFilterHost host, AccessRules access, ModeController modes, BanList bans, Func<FirewallStatus> readFirewall,
-    Func<GuardConfig> readConfig, TimeProvider time, ILogger<ProtectionService> logger)
+    Func<WebSnapshot> readWeb, Func<GuardConfig> readConfig, TimeProvider time, ILogger<ProtectionService> logger)
     : SupervisedService(time, logger)
 {
     private readonly TimeProvider _time = time;
@@ -30,7 +31,11 @@ internal sealed class ProtectionService(
 
     public ProtectionSnapshot ReadSnapshot() => new(
         modes.Current, modes.ConfirmTimeLeft, host.Status, ReadCountsOfThisMode(),
-        Volatile.Read(ref _droppedPerSecond), new TimeSpan(Volatile.Read(ref _queueDelay)), host.Flows.Players, host.Filter.LoudestDropped, bans.Active.Count, readFirewall());
+        Volatile.Read(ref _droppedPerSecond), new TimeSpan(Volatile.Read(ref _queueDelay)), host.Flows.Players,
+        host.Filter.LoudestDropped, bans.Active.Count, readFirewall())
+    {
+        Web = readWeb()
+    };
 
     public void Tick()
     {

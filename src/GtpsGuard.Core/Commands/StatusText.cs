@@ -2,6 +2,7 @@ using GtpsGuard.Configuration;
 using GtpsGuard.Filtering;
 using GtpsGuard.Monitoring;
 using GtpsGuard.Protection;
+using GtpsGuard.Web;
 
 namespace GtpsGuard.Commands;
 
@@ -39,10 +40,14 @@ public static class StatusText
         parts.Add($"UDP {Wording.Whole(traffic.Rates.UdpPacketsPerSecond)} paket/dtk");
         if (isProtecting)
             parts.Add($"dibuang {Wording.Whole(protection.DroppedPerSecond)}/dtk");
+        if (protection.Web.Status.State != WebState.TurnedOff)
+            parts.Add(DescribeWebInShort(protection.Web, isProtecting));
         parts.Add($"masuk {Wording.OneDecimal(traffic.Rates.InboundMbps)} Mbps");
         parts.Add($"TCP {Wording.Whole(traffic.Rates.TcpConnections)}");
         if (protection.Players is { } players)
             parts.Add($"pemain {Wording.Whole(players)}");
+        if (protection.Web.ActiveAddresses > 0)
+            parts.Add($"IP aktif {Wording.Whole(protection.Web.ActiveAddresses)}");
         parts.Add(DescribeAttack(traffic));
         return string.Join(" | ", parts);
     }
@@ -51,6 +56,7 @@ public static class StatusText
     {
         var rows = new List<(string Label, string Value)>();
         AddProtection(rows, status.Protection);
+        AddWeb(rows, status.Protection, status.Config.Web);
         AddTraffic(rows, status.Traffic);
 
         rows.AddRange(status.Config.Game.UdpPorts.Select(port => ("Server game", status.OpenUdpPorts.Contains(port)
@@ -87,6 +93,36 @@ public static class StatusText
         rows.Add(("Pemain", protection.Players is { } players ? Wording.Whole(players) : "belum diketahui"));
         rows.Add(("Ban", DescribeBans(protection)));
     }
+
+    private static void AddWeb(List<(string Label, string Value)> rows, ProtectionSnapshot protection, WebConfig config)
+    {
+        var web = protection.Web;
+        rows.Add(("Proxy web", web.Status.State switch
+        {
+            WebState.Running =>
+                $"jalan di port {string.Join(", ", config.Ports)}, diteruskan ke {config.Upstream.GetLeftPart(UriPartial.Authority)}",
+            WebState.Failed => $"TIDAK JALAN, {web.Status.Problem}. {web.Status.Solution}".TrimEnd(),
+            WebState.Starting => "sedang disiapkan",
+            _ => "dimatikan di pengaturan (web.enabled)"
+        }));
+        if (web.Status.State != WebState.Running)
+            return;
+
+        rows.Add(("Request web", $"{Wording.OneDecimal(web.RequestsPerSecond)} per detik, {Wording.Whole(web.Counts.Refused)} "
+            + (protection.Mode == GuardMode.Protect ? "ditolak" : "akan ditolak kalau protect menyala")));
+        if (web.Counts.Refused > 0)
+            rows.Add(("Alasan ditolak", web.Counts.RefusalDetails));
+        rows.Add(("Koneksi web", Wording.Whole(web.Connections)));
+        if (protection.Firewall.Problem.Length > 0)
+            rows.Add(("Izin port web", $"belum tentu terpasang di Windows Firewall: {protection.Firewall.Problem}"));
+        if (web.CertificateWarning.Length > 0)
+            rows.Add(("Sertifikat", web.CertificateWarning));
+    }
+
+    private static string DescribeWebInShort(WebSnapshot web, bool isProtecting) => web.Status.State != WebState.Running
+        ? "web TIDAK JALAN"
+        : $"web {Wording.Whole(web.RequestsPerSecond)} req/dtk"
+            + (isProtecting && web.RefusedPerSecond >= 0.5 ? $" (ditolak {Wording.Whole(web.RefusedPerSecond)}/dtk)" : "");
 
     private static void AddTraffic(List<(string Label, string Value)> rows, MonitorSnapshot? traffic)
     {

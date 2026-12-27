@@ -15,6 +15,7 @@ public sealed class ProtectionChecksTests : IDisposable
     private bool _isAdministrator = true;
     private HashSet<int> _openPorts = [17091];
     private HashSet<int> _rdpPorts = [3389];
+    private List<CheckResult> _web = [];
 
     public void Dispose() => _folder.Dispose();
 
@@ -36,6 +37,14 @@ public sealed class ProtectionChecksTests : IDisposable
 
         Assert.Equal(["Administrator", "Filter UDP"], required.Select(c => c.Name));
         Assert.Equal("salin filenya", required[1].Solution);
+    }
+
+    [Fact]
+    public void Checks_for_the_web_are_part_of_the_list()
+    {
+        _web = [new CheckResult("Proxy web", CheckOutcome.Failed, "port dipakai", "pindahkan", IsRequired: true)];
+
+        Assert.Equal("pindahkan", Find("Proxy web").Solution);
     }
 
     [Fact]
@@ -91,6 +100,6 @@ public sealed class ProtectionChecksTests : IDisposable
     {
         File.WriteAllText(_folder.PathOf("config.json"), config);
         var store = ConfigStore.Open(_folder.PathOf("config.json"), () => new HashSet<int> { 3389 }).Store!;
-        return new ProtectionChecks(store, _driver, _firewall, () => _isAdministrator, () => _openPorts, () => _rdpPorts).Run();
+        return new ProtectionChecks(store, _driver, _firewall, () => _isAdministrator, () => _openPorts, () => _rdpPorts, () => _web).Run();
     }
 }

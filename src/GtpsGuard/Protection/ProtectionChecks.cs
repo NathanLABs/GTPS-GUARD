@@ -6,10 +6,10 @@ namespace GtpsGuard.Protection;
 
 internal sealed class ProtectionChecks(
     ConfigStore config, IPacketDriver driver, IFirewall firewall, Func<bool> isAdministrator,
-    Func<IReadOnlySet<int>> readOpenUdpPorts, Func<IReadOnlySet<int>> readRdpPorts)
+    Func<IReadOnlySet<int>> readOpenUdpPorts, Func<IReadOnlySet<int>> readRdpPorts, Func<IReadOnlyList<CheckResult>> checkWeb)
 {
     public IReadOnlyList<CheckResult> Run() =>
-        [CheckAdministrator(), CheckConfig(), CheckRdp(), CheckDriver(), CheckFirewall(), .. CheckGamePorts()];
+        [CheckAdministrator(), CheckConfig(), CheckRdp(), CheckDriver(), CheckFirewall(), .. CheckGamePorts(), .. checkWeb()];
 
     private CheckResult CheckAdministrator() => isAdministrator()
         ? new("Administrator", CheckOutcome.Passed, "GTPS-GUARD jalan sebagai Administrator", IsRequired: true)
