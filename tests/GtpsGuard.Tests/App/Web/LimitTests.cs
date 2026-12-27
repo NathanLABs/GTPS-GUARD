@@ -157,6 +157,26 @@ public class LimitTests
     }
 
     [Theory]
+    [InlineData("TRACE / HTTP/1.1\r\nHost: a\r\n\r\n")]
+    [InlineData("GET / HTTP/1.1\r\nHost: a\r\nUser-Agent: sqlmap/1.7\r\n\r\n")]
+    [InlineData("GET / HTTP/1.1\r\nHost: a\r\nRange: bytes=0-1,2-3\r\n\r\n")]
+    public async Task Requests_that_are_never_allowed_do_not_escape_the_ban(string request)
+    {
+        await using var proxy = await StartAsync(new WebLimitsConfig { RequestsPerSecondPerIp = 1, RefusedPerMinuteToBan = 30 });
+        proxy.Web = proxy.Web with { BlockedUserAgents = new UserAgentList(["sqlmap"]) };
+        proxy.IsProtecting = true;
+        await using var visitor = await proxy.VisitAsync();
+        for (var i = 0; i < 80 && proxy.Bans.Active.Count == 0; i++)
+        {
+            await visitor.WriteAsync(request);
+            Assert.InRange((await visitor.ReadAsync()).Status, 400, 499);
+        }
+
+        Assert.Equal("127.9.0.1", Assert.Single(proxy.Bans.Active).Target.ToString());
+        Assert.Empty(proxy.Game.Requests);
+    }
+
+    [Theory]
     [InlineData(false, 60)]
     [InlineData(true, 10)]
     public async Task Address_with_players_behind_it_never_gets_more_than_the_shortest_ban(bool isRegular, int minutes)

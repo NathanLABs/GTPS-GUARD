@@ -68,17 +68,18 @@ internal sealed class RequestGuard(WebProxyParts parts, RequestForwarder forward
         var (context, web, address, visitor, _) = visit;
         var kind = visit.Kind;
         _host.Counters.NoteRequest(kind);
-        if (context.Request.Method is "CONNECT" or "TRACE" || !context.Request.Path.HasValue)
-        {
-            await RefuseAsync(context, StatusCodes.Status405MethodNotAllowed, "Tidak didukung.");
-            return;
-        }
-
         var lists = parts.Access.Current;
         var isAllowed = lists.Allowed.Contains(address);
         var isEnforcing = parts.IsProtecting() && !isAllowed;
         if (!isAllowed && await TryRefuseAsync(visit, kind, lists.BlockedFromWeb.Contains(address), isEnforcing))
             return;
+
+        // sesudah dihitung, biar yang ngebanjirin pakai ini tetap kena batas
+        if (context.Request.Method is "CONNECT" or "TRACE" || !context.Request.Path.HasValue)
+        {
+            await RefuseAsync(context, StatusCodes.Status405MethodNotAllowed, "Tidak didukung.");
+            return;
+        }
 
         // kunci halaman tetap berlaku di mode monitor, ini bukan urusan serangan
         if (web.ProtectedAreas.FirstOrDefault(area => area.Path.Covers(context.Request.Path.Value!)) is { } area
@@ -113,6 +114,8 @@ internal sealed class RequestGuard(WebProxyParts parts, RequestForwarder forward
 
             if (verdict == WebVerdict.RequestsTooFast)
                 parts.Offenders.Note(address, visitor, "kebanyakan request web", now);
+            else if (verdict == WebVerdict.BadUserAgent)
+                parts.Offenders.Note(address, visitor, "programnya diblokir tapi terus mencoba", now);
             else if (verdict == WebVerdict.Banned)
                 context.Response.Headers.Connection = "close";
 
