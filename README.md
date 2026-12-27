@@ -24,7 +24,7 @@ Pertama kali dijalankan, GTPS-GUARD memakai mode `monitor`: semuanya dihitung, t
 
 Anda perlu Windows Server 2019 atau 2022 (64-bit) dan hak Administrator. .NET tidak perlu dipasang.
 
-1. Unduh ZIP dari halaman [Releases](https://github.com/NathanLABs/GTPS-GUARD/releases), lalu ekstrak semua isinya ke satu folder. Kalau belum ada rilis, [buat sendiri](#membuat-dari-kode-sumber).
+1. Unduh ZIP dari halaman [Releases](https://github.com/NathanLABs/GTPS-GUARD/releases), lalu ekstrak semua isinya ke satu folder.
 2. Buka PowerShell sebagai Administrator di folder itu, lalu jalankan:
 
    ```powershell
@@ -174,6 +174,8 @@ dotnet test
 
 Tutup dulu GTPS-GUARD kalau sedang berjalan di komputer yang sama, karena sebagian tes menjalankan `.exe` yang sebenarnya. Tes yang memakai driver dan Windows Firewall sungguhan hanya jalan sebagai Administrator, dan dilewati kalau tidak.
 
-## Lisensi komponen
+## Lisensi
+
+GTPS-GUARD memakai [lisensi MIT](LICENSE): bebas dipakai, diubah, dan dibagikan, asalkan nama pembuatnya tetap dicantumkan. Tool ini diberikan apa adanya, tanpa jaminan.
 
 Driver [WinDivert](https://reqrypt.org/windivert.html) buatan basil00 dipakai tanpa diubah, di bawah lisensi LGPLv3. Teksnya ada di `WinDivert-LICENSE.txt` di dalam ZIP. Komponen lain dan lisensinya ada di [LISENSI-PIHAK-KETIGA.txt](LISENSI-PIHAK-KETIGA.txt).
