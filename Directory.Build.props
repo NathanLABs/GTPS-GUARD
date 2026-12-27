@@ -2,7 +2,7 @@
   <PropertyGroup>
     <Product>GTPS-GUARD</Product>
     <Authors>NathanLABs</Authors>
-    <Version>1.0.0-alpha.1</Version>
+    <Version>1.0.0-beta.1</Version>
     <NeutralLanguage>id</NeutralLanguage>
 
     <Nullable>enable</Nullable>

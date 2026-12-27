@@ -180,6 +180,7 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
             () => Environment.IsPrivilegedProcess, OpenUdpPorts.Read, RdpPorts.Read,
             () =>
             [
+                CheckService(),
                 .. s.GetRequiredService<WebChecks>().RunAsync().GetAwaiter().GetResult(),
                 .. s.GetRequiredService<StorageService>().CheckAsync().GetAwaiter().GetResult(),
                 .. s.GetRequiredService<DiscordService>().CheckAsync().GetAwaiter().GetResult()
@@ -312,6 +313,12 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
         (config.Current.Storage.User, "[pengguna-penyimpanan]"),
         (config.Current.Discord.ServerName, "[nama-server]")
     ];
+
+    private CheckResult CheckService() => isService
+        ? new("Layanan Windows", CheckOutcome.Passed, "terpasang, jadi menyala sendiri setelah server restart")
+        : new(
+            "Layanan Windows", CheckOutcome.Warning, "GTPS-GUARD jalan di jendela biasa, jadi mati kalau jendelanya ditutup",
+            "Pasang dengan install.ps1 supaya menyala sendiri");
 
     private static IReadOnlyList<string> DescribeBlocking(IServiceProvider services)
     {

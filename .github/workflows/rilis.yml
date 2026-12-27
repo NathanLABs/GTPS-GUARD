@@ -1,0 +1,30 @@
+name: buat rilis
+
+# jalan kalau ada tag seperti v1.0.0-beta.1. hasilnya masih draf, diterbitkan sendiri dari halaman Releases
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  rilis:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Buat ZIP
+        run: .\tools\buat-rilis.ps1
+
+      - name: Coba dipasang dulu
+        run: .\tests\uji-pemasang.ps1 -Zip (Get-Item artifacts\*.zip).FullName
+
+      - name: Simpan sebagai draf
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME (Get-Item artifacts\*.zip, artifacts\*.sha256) --draft --prerelease --title "GTPS-GUARD $env:GITHUB_REF_NAME" --notes "Lihat CHANGELOG.md"
