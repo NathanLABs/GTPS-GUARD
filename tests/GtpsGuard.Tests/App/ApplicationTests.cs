@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using GtpsGuard.Tests.App.Web;
 using GtpsGuard.Tests.Support;
 
@@ -147,6 +149,39 @@ public sealed class ApplicationTests : IDisposable
         app.Type("exit");
         await app.WaitForExit();
         Assert.DoesNotContain(TestCertificates.Password, string.Join('\n', ReadLog()) + app.Output);
+    }
+
+    [Fact]
+    public async Task Pem_files_become_a_certificate_that_is_ready_for_use()
+    {
+        await using var game = new GameWebServer();
+        var port = WebProxyFixture.FindFreePort();
+        using (var key = ECDsa.Create(ECCurve.NamedCurves.nistP256))
+        {
+            using var certificate = new CertificateRequest("CN=a.id", key, HashAlgorithmName.SHA256)
+                .CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(90));
+            File.WriteAllText(_folder.PathOf("server.crt"), certificate.ExportCertificatePem());
+            File.WriteAllText(_folder.PathOf("server.key"), key.ExportPkcs8PrivateKeyPem());
+        }
+
+        using (var import = new RunningApp("--config", _configPath, "--pem", _folder.PathOf("server.crt"), _folder.PathOf("server.key")))
+        {
+            Assert.Equal(0, await import.WaitForExit());
+            Assert.Contains("[\"server.pfx\"]", import.Output);
+        }
+
+        File.WriteAllText(_configPath, $$"""
+            {
+              "web": {
+                "enabled": true, "listenAddress": "127.0.0.1", "httpPorts": [], "httpsPorts": [{{port}}], "certificates": ["server.pfx"],
+                "upstream": "{{game.Address.GetLeftPart(UriPartial.Authority)}}"
+              }
+            }
+            """);
+        using var app = Start();
+        await app.WaitForOutput($"Proxy web jalan di port {port}");
+        app.Type("exit");
+        Assert.Equal(0, await app.WaitForExit());
     }
 
     [Fact]

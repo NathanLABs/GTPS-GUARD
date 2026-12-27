@@ -74,9 +74,15 @@ public class ConfigParserTests
         Assert.Equal(
             new WebLimitsConfig
             {
-                RequestsPerSecondPerIp = 11, LoginsPerSecondPerIp = 12, AssetsPerSecondPerIp = 13,
-                NewConnectionsPerSecondPerIp = 14, ConnectionsPerIp = 15, Connections = 116,
-                UpstreamRequests = 17, BodyKilobytes = 18, RefusedPerMinuteToBan = 0
+                RequestsPerSecondPerIp = 11,
+                LoginsPerSecondPerIp = 12,
+                AssetsPerSecondPerIp = 13,
+                NewConnectionsPerSecondPerIp = 14,
+                ConnectionsPerIp = 15,
+                Connections = 116,
+                UpstreamRequests = 17,
+                BodyKilobytes = 18,
+                RefusedPerMinuteToBan = 0
             },
             config.Web.Limits);
         Assert.Equal(

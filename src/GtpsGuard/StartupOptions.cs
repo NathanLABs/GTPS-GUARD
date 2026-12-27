@@ -7,6 +7,7 @@ internal enum StartupAction
     Run,
     CleanUp,
     SetSecret,
+    ImportPem,
     ShowHelp,
     ShowVersion,
     Reject
@@ -16,11 +17,17 @@ internal sealed record StartupOptions(StartupAction Action, string ConfigPath, s
 {
     public string SecretName { get; init; } = "";
 
+    public string PemCertificate { get; init; } = "";
+
+    public string PemKey { get; init; } = "";
+
     public const string Usage = """
         Cara pakai: GTPS-GUARD.exe [pilihan]
 
           --config <file>   memakai file pengaturan lain (bawaan: config.json di folder .exe)
           --secret <nama>   menyimpan password dengan enkripsi Windows, contoh: --secret cert-password
+          --pem <sertifikat> <kunci>
+                            mengubah sertifikat .crt/.pem dan kuncinya menjadi .pfx, lalu menyimpan password-nya
           --cleanup         menghapus semua aturan firewall buatan GTPS-GUARD, lalu keluar
           --version         menampilkan versi
           --help            menampilkan bantuan ini
@@ -33,7 +40,9 @@ internal sealed record StartupOptions(StartupAction Action, string ConfigPath, s
         ["--version"] => new(StartupAction.ShowVersion, ""),
         ["--cleanup"] => new(StartupAction.CleanUp, ""),
         ["--secret", ..] => ReadSecret(args, Path.Combine(baseFolder, "config.json")),
+        ["--pem", ..] => ReadPem(args, Path.Combine(baseFolder, "config.json")),
         ["--config", var path, "--secret", ..] when IsUsablePath(path) => ReadSecret([.. args.Skip(2)], Path.GetFullPath(path)),
+        ["--config", var path, "--pem", ..] when IsUsablePath(path) => ReadPem([.. args.Skip(2)], Path.GetFullPath(path)),
         ["--config", var path] when Directory.Exists(path) =>
             new(StartupAction.Reject, "", @"--config harus menunjuk ke file, bukan folder. Contoh: --config D:\gtps\config.json"),
         ["--config", var path] when IsUsablePath(path) => new(StartupAction.Run, Path.GetFullPath(path)),
@@ -45,6 +54,11 @@ internal sealed record StartupOptions(StartupAction Action, string ConfigPath, s
         args is [_, var name] && SecretStore.Known.ContainsKey(name)
             ? new(StartupAction.SetSecret, configPath) { SecretName = name }
             : new(StartupAction.Reject, "", $"--secret harus diikuti salah satu nama ini: {string.Join(", ", SecretStore.Known.Keys)}");
+
+    private static StartupOptions ReadPem(IReadOnlyList<string> args, string configPath) =>
+        args is [_, var certificate, var key] && IsUsablePath(certificate) && IsUsablePath(key)
+            ? new(StartupAction.ImportPem, configPath) { PemCertificate = Path.GetFullPath(certificate), PemKey = Path.GetFullPath(key) }
+            : new(StartupAction.Reject, "", "--pem harus diikuti file sertifikat dan file kuncinya, contoh: --pem server.crt server.key");
 
     private static bool IsUsablePath(string path) =>
         !string.IsNullOrWhiteSpace(path) && path.IndexOfAny(Path.GetInvalidPathChars()) < 0;

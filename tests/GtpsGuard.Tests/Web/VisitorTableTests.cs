@@ -10,8 +10,12 @@ public class VisitorTableTests
 {
     private static readonly WebLimitsConfig Limits = new()
     {
-        RequestsPerSecondPerIp = 5, LoginsPerSecondPerIp = 7, AssetsPerSecondPerIp = 20,
-        NewConnectionsPerSecondPerIp = 4, ConnectionsPerIp = 30, Connections = 1_600
+        RequestsPerSecondPerIp = 5,
+        LoginsPerSecondPerIp = 7,
+        AssetsPerSecondPerIp = 20,
+        NewConnectionsPerSecondPerIp = 4,
+        ConnectionsPerIp = 30,
+        Connections = 1_600
     };
 
     private readonly FakeTimeProvider _time = new();

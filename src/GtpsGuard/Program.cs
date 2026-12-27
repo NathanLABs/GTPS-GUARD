@@ -1,7 +1,9 @@
+using System.Security.Cryptography;
 using GtpsGuard.Configuration;
 using GtpsGuard.Firewall;
 using GtpsGuard.Protection;
 using GtpsGuard.Terminal;
+using GtpsGuard.Web;
 using GtpsGuard.Windows;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -47,6 +49,9 @@ internal static class Program
             // boleh sambil GTPS-GUARD jalan, soalnya cuma nulis satu file
             case StartupAction.SetSecret:
                 return SetSecret(options, console);
+
+            case StartupAction.ImportPem:
+                return ImportPem(options);
         }
 
         using var instance = SingleInstance.TryAcquire(@"Global\GTPS-GUARD");
@@ -103,6 +108,35 @@ internal static class Program
         Console.WriteLine(value.Length == 0 ? $"{options.SecretName} sudah dihapus." : $"{options.SecretName} sudah disimpan.");
         if (Environment.GetEnvironmentVariable(SecretStore.VariableFor(options.SecretName)) is { Length: > 0 })
             Console.WriteLine($"Tapi environment variable {SecretStore.VariableFor(options.SecretName)} masih ada, dan itu yang dipakai.");
+        return Success;
+    }
+
+    private static int ImportPem(StartupOptions options)
+    {
+        var name = Path.GetFileNameWithoutExtension(options.PemCertificate) + ".pfx";
+        var target = Path.Combine(Path.GetDirectoryName(options.ConfigPath)!, name);
+        try
+        {
+            // password yang sudah ada dipakai lagi, siapa tahu masih ada .pfx lain
+            var secrets = new SecretStore(SecretStore.PathFor(options.ConfigPath));
+            var password = secrets.Read(SecretStore.CertificatePassword) ?? RandomNumberGenerator.GetHexString(32);
+            var pfx = PemCertificate.ToPfx(options.PemCertificate, options.PemKey, password);
+            secrets.Write(SecretStore.CertificatePassword, password);
+            File.WriteAllBytes(target, pfx);
+        }
+        catch (CertificateProblem error)
+        {
+            Console.Error.WriteLine($"Tidak bisa diubah: {error.Message}. {error.Solution}.");
+            return Failure;
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine($"Tidak bisa disimpan: {Wording.Reason(error)}. Jalankan lagi sebagai Administrator.");
+            return Failure;
+        }
+
+        Console.WriteLine($"{target} sudah dibuat dan password-nya sudah disimpan.");
+        Console.WriteLine($"Isi web.certificates di file pengaturan dengan [\"{name}\"], lalu ketik reload.");
         return Success;
     }
 

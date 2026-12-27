@@ -64,8 +64,18 @@ public class StartupOptionsTests
         Assert.Contains("cert-password", StartupOptions.Parse(["--secret", "ngawur"], Folder).Message);
     }
 
+    [Fact]
+    public void Pem_files_are_taken_from_the_folder_the_command_is_typed_in()
+    {
+        var options = StartupOptions.Parse(["--pem", "server.crt", "D:/ssl/server.key"], Folder);
+
+        Assert.Equal((StartupAction.ImportPem, @"C:\guard\config.json"), (options.Action, options.ConfigPath));
+        Assert.Equal((Path.GetFullPath("server.crt"), @"D:\ssl\server.key"), (options.PemCertificate, options.PemKey));
+    }
+
     [Theory]
     [InlineData("--konfig")]
+    [InlineData("--pem", "server.crt")]
     [InlineData("--secret")]
     [InlineData("status")]
     [InlineData("--config")]

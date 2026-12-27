@@ -48,7 +48,11 @@ public class StatusTextTests
     {
         var web = WebSnapshot.None with
         {
-            Status = new WebStatus(WebState.Running), RequestsPerSecond = 120, RefusedPerSecond = 40, Connections = 35, ActiveAddresses = 50
+            Status = new WebStatus(WebState.Running),
+            RequestsPerSecond = 120,
+            RefusedPerSecond = 40,
+            Connections = 35,
+            ActiveAddresses = 50
         };
 
         Assert.Equal(
@@ -68,7 +72,10 @@ public class StatusTextTests
             counters.NoteRefusal(WebVerdict.RequestsTooFast);
         var web = WebSnapshot.None with
         {
-            Status = new WebStatus(WebState.Running), RequestsPerSecond = 12.34, Connections = 35, Counts = counters.Read(),
+            Status = new WebStatus(WebState.Running),
+            RequestsPerSecond = 12.34,
+            Connections = 35,
+            Counts = counters.Read(),
             CertificateWarning = "sertifikat a.pfx sudah kedaluwarsa"
         };
 

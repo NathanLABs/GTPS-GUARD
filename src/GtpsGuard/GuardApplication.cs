@@ -118,11 +118,10 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
     {
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
 
+        // AspNetCore dan Yarp nyatet tiap request, pas diserang bisa jutaan baris
         builder.Logging
             .SetMinimumLevel(LogLevel.Trace)
             .AddFilter("Microsoft", LogLevel.Warning)
-
-            // dua ini nyatet tiap request, pas diserang bisa jutaan baris
             .AddFilter("Microsoft.AspNetCore", LogLevel.None)
             .AddFilter("Yarp", LogLevel.None)
             .AddProvider(new LineLoggerProvider(file, LogLine.ForFile, () => config.Current.Logging.Level, _time))

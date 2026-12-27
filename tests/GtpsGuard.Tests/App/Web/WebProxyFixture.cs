@@ -27,7 +27,11 @@ internal sealed class WebProxyFixture : IAsyncDisposable
         {
             Web = new WebConfig
             {
-                Enabled = true, ListenAddress = IPAddress.Loopback, HttpPorts = [HttpPort], HttpsPorts = [], Upstream = Game.Address
+                Enabled = true,
+                ListenAddress = IPAddress.Loopback,
+                HttpPorts = [HttpPort],
+                HttpsPorts = [],
+                Upstream = Game.Address
             }
         };
         Bans = new BanList(() => _config.Ban, TimeProvider.System);
