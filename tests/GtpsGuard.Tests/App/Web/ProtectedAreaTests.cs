@@ -39,6 +39,8 @@ public class ProtectedAreaTests
     [InlineData("/%61dmin/panel")]
     [InlineData("/admin%2fpanel")]
     [InlineData("/x/%2e%2e/admin/")]
+    [InlineData("/admin./")]
+    [InlineData("/admin::$INDEX_ALLOCATION/panel")]
     public async Task Writing_the_path_differently_does_not_open_the_door(string path)
     {
         await using var proxy = await StartAsync();

@@ -37,4 +37,32 @@ public class PathListTests
         Assert.True(new PathList(["/"]).Contains("/"));
         Assert.False(new PathList([]).Contains("/"));
     }
+
+    // di Windows semua ini membuka file dan folder yang sama
+    [Theory]
+    [InlineData("/admin./panel.html")]
+    [InlineData("/ADMIN. ./panel.html")]
+    [InlineData("/x/..%2fadmin.")]
+    [InlineData("/admin::$INDEX_ALLOCATION/panel.html")]
+    [InlineData("/rahasia.html.")]
+    [InlineData("/rahasia.html%20")]
+    [InlineData("/rahasia.html::$DATA")]
+    [InlineData("/RAHASI~1.HTM")]
+    [InlineData("/x/RAHASI%7e1.HTM")]
+    public void Windows_nicknames_of_a_locked_page_are_locked_too(string path)
+    {
+        Assert.True(new PathList(["/admin/", "/rahasia.html"]).Covers(path));
+    }
+
+    [Theory]
+    [InlineData("/administrasi/")]
+    [InlineData("/toko/admin/")]
+    [InlineData("/rahasia.html5")]
+    [InlineData("/~budi/")]
+    [InlineData("/...")]
+    [InlineData("/")]
+    public void Other_pages_stay_open(string path)
+    {
+        Assert.False(new PathList(["/admin/", "/rahasia.html"]).Covers(path));
+    }
 }

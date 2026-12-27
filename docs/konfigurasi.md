@@ -189,6 +189,7 @@ Password tidak ditulis langsung. Jalankan perintah ini, ketik password-nya, lalu
 - Halamannya hanya bisa dibuka lewat HTTPS. Lewat HTTP permintaannya ditolak tanpa menanyakan password.
 - Setelah lima kali salah, satu alamat hanya boleh mencoba sekali tiap 3 menit.
 - Password ini tidak diteruskan ke `.exe` GTPS.
+- Nama lain yang dibaca Windows sebagai folder yang sama, seperti `/admin./`, ikut terkunci. Alamat yang berisi `~` lalu angka, seperti `/ADMIN~1/`, juga selalu meminta password.
 - Kuncinya tetap berlaku di mode `monitor` dan setelah `panic`.
 
 Kunci ini hanya menjaga pintu lewat GTPS-GUARD. Pastikan port asli `.exe` GTPS tidak bisa dibuka dari internet, seperti dijelaskan di [web.md](web.md).
