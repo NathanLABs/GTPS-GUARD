@@ -1,10 +1,13 @@
 using System.Security.Cryptography;
 using GtpsGuard.Configuration;
+using GtpsGuard.Control;
 using GtpsGuard.Firewall;
+using GtpsGuard.Hosting;
 using GtpsGuard.Protection;
 using GtpsGuard.Terminal;
 using GtpsGuard.Web;
 using GtpsGuard.Windows;
+using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace GtpsGuard;
@@ -21,14 +24,18 @@ internal static class Program
         CrashDialogs.Disable();
         using var console = new ConsoleSession();
 
-        var exitCode = await RunAsync(StartupOptions.Parse(args, AppContext.BaseDirectory), console);
+        var isService = WindowsServiceHelpers.IsWindowsService();
+        var options = StartupOptions.Parse(args, AppContext.BaseDirectory);
+        using var failure = isService ? new ServiceFailureNote(options.ConfigPath) : null;
+        var exitCode = await RunAsync(options, console, isService);
+        failure?.Finish(exitCode);
         if (exitCode != Success)
             console.WaitIfWindowWouldClose();
 
         return exitCode;
     }
 
-    private static async Task<int> RunAsync(StartupOptions options, ConsoleSession console)
+    private static async Task<int> RunAsync(StartupOptions options, ConsoleSession console, bool isService)
     {
         switch (options.Action)
         {
@@ -55,11 +62,17 @@ internal static class Program
 
             case StartupAction.HashPassword:
                 return MakePasswordHash(console);
+
+            case StartupAction.SendCommand:
+                return await RemoteConsole.RunOnceAsync(options.Command);
         }
 
         using var instance = SingleInstance.TryAcquire(@"Global\GTPS-GUARD");
         if (instance is null)
         {
+            if (options.Action == StartupAction.Run && !isService)
+                return await RemoteConsole.RunAsync();
+
             Console.Error.WriteLine("GTPS-GUARD sudah berjalan di komputer ini, jadi yang ini tidak dijalankan.");
             return AlreadyRunning;
         }
@@ -81,7 +94,7 @@ internal static class Program
         var state = StateStore.Open(Path.ChangeExtension(options.ConfigPath, ".state.json"), out var stateProblems);
         try
         {
-            await new GuardApplication(config, state, console)
+            await new GuardApplication(config, state, console, isService)
                 .RunAsync(startup with { Problems = [.. startup.Problems, .. stateProblems] });
             return Success;
         }

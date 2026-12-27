@@ -9,6 +9,7 @@ internal enum StartupAction
     SetSecret,
     ImportPem,
     HashPassword,
+    SendCommand,
     ShowHelp,
     ShowVersion,
     Reject
@@ -22,10 +23,14 @@ internal sealed record StartupOptions(StartupAction Action, string ConfigPath, s
 
     public string PemKey { get; init; } = "";
 
+    public string Command { get; init; } = "";
+
     public const string Usage = """
         Cara pakai: GTPS-GUARD.exe [pilihan]
 
           --config <file>   memakai file pengaturan lain (bawaan: config.json di folder .exe)
+          --command <perintah>
+                            mengirim satu perintah ke GTPS-GUARD yang sedang jalan, contoh: --command mode protect
           --secret <nama>   menyimpan password dengan enkripsi Windows, contoh: --secret cert-password
           --pem <sertifikat> <kunci>
                             mengubah sertifikat .crt/.pem dan kuncinya menjadi .pfx, lalu menyimpan password-nya
@@ -42,6 +47,7 @@ internal sealed record StartupOptions(StartupAction Action, string ConfigPath, s
         ["--version"] => new(StartupAction.ShowVersion, ""),
         ["--cleanup"] => new(StartupAction.CleanUp, ""),
         ["--password"] => new(StartupAction.HashPassword, ""),
+        ["--command", _, ..] => new(StartupAction.SendCommand, "") { Command = string.Join(' ', args.Skip(1)) },
         ["--secret", ..] => ReadSecret(args, Path.Combine(baseFolder, "config.json")),
         ["--pem", ..] => ReadPem(args, Path.Combine(baseFolder, "config.json")),
         ["--config", var path, "--secret", ..] when IsUsablePath(path) => ReadSecret([.. args.Skip(2)], Path.GetFullPath(path)),

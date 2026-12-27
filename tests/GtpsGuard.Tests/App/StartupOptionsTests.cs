@@ -74,8 +74,17 @@ public class StartupOptionsTests
         Assert.Equal((Path.GetFullPath("server.crt"), @"D:\ssl\server.key"), (options.PemCertificate, options.PemKey));
     }
 
+    [Fact]
+    public void Command_may_be_written_with_or_without_quotes()
+    {
+        Assert.Equal("mode protect", StartupOptions.Parse(["--command", "mode", "protect"], Folder).Command);
+        Assert.Equal("mode protect", StartupOptions.Parse(["--command", "mode protect"], Folder).Command);
+        Assert.Equal(StartupAction.SendCommand, StartupOptions.Parse(["--command", "status"], Folder).Action);
+    }
+
     [Theory]
     [InlineData("--konfig")]
+    [InlineData("--command")]
     [InlineData("--pem", "server.crt")]
     [InlineData("--secret")]
     [InlineData("status")]
