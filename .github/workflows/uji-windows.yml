@@ -26,6 +26,25 @@ jobs:
         with:
           global-json-file: global.json
 
+      - name: Nyalakan Redis dan Memcached
+        run: |
+          function Ambil($url, $hash, $folder) {
+            Invoke-WebRequest $url -OutFile "$folder.zip"
+            if ((Get-FileHash "$folder.zip").Hash -ne $hash) { throw "Hash $url tidak cocok" }
+            Expand-Archive "$folder.zip" "$env:RUNNER_TEMP\$folder"
+            Remove-Item "$folder.zip"
+            Get-ChildItem "$env:RUNNER_TEMP\$folder" -Recurse -Filter *.exe | Where-Object Name -in 'redis-server.exe', 'memcached.exe' | Select-Object -First 1
+          }
+          $redis = Ambil 'https://github.com/redis-windows/redis-windows/releases/download/8.12.2/Redis-8.12.2-Windows-x64-msys2.zip' '885BBE7C561448D65B7330A74B173A215A9003EF6299EAF765D6E0F9F775C16A' 'redis'
+          $memcached = Ambil 'https://github.com/jefyt/memcached-windows/releases/download/1.6.8_mingw_libressl/memcached-1.6.8-win64-mingw.zip' '48EC62CEF718F0D73698414B783C0E4A69821013553CA00AFE0EED324EB5994B' 'memcached'
+          Set-Content "$env:RUNNER_TEMP\masuk.txt" 'guard:rahasia-tes' -NoNewline
+          Start-Process $redis.FullName '--port 6390 --bind 127.0.0.1 --requirepass rahasia-tes' -WorkingDirectory $redis.DirectoryName
+          Start-Process $memcached.FullName "-l 127.0.0.1 -p 11311 -U 0 -Y $env:RUNNER_TEMP\masuk.txt" -WorkingDirectory $memcached.DirectoryName
+          foreach ($port in 6390, 11311) {
+            foreach ($i in 1..20) { if ((Test-NetConnection 127.0.0.1 -Port $port -WarningAction SilentlyContinue).TcpTestSucceeded) { break }; Start-Sleep 1 }
+          }
+          "GTPSGUARD_TES_PENYIMPANAN=ya" >> $env:GITHUB_ENV
+
       # driver sengaja belum diambil, jadi yang butuh driver dilewati di sini
       - name: Tes
         run: dotnet test --solution GtpsGuard.slnx
