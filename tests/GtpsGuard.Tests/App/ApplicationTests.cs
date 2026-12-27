@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using GtpsGuard.Tests.App.Web;
 using GtpsGuard.Tests.Support;
+using GtpsGuard.Web;
 
 namespace GtpsGuard.Tests.App;
 
@@ -149,6 +150,24 @@ public sealed class ApplicationTests : IDisposable
         app.Type("exit");
         await app.WaitForExit();
         Assert.DoesNotContain(TestCertificates.Password, string.Join('\n', ReadLog()) + app.Output);
+    }
+
+    [Theory]
+    [InlineData("kucing terbang", 0)]
+    [InlineData("pendek", 1)]
+    public async Task Password_hash_is_made_on_the_command_line(string password, int exitCode)
+    {
+        using var app = new RunningApp("--password");
+        app.Type(password);
+
+        Assert.Equal(exitCode, await app.WaitForExit());
+        Assert.DoesNotContain(password, app.Output);
+        if (exitCode != 0)
+            return;
+
+        var hash = app.Output.Split('"')[1];
+        Assert.True(PasswordHash.TryParse(hash, out var parsed));
+        Assert.True(parsed.Matches(password));
     }
 
     [Fact]

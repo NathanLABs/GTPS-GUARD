@@ -1,13 +1,14 @@
 using GtpsGuard.Configuration;
 using GtpsGuard.Filtering;
 using GtpsGuard.Hosting;
+using GtpsGuard.Monitoring;
 using Microsoft.Extensions.Logging;
 
 namespace GtpsGuard.Web;
 
 internal sealed class WebMonitorService(
-    WebProxyHost host, UdpFilterHost game, Func<GuardConfig> readConfig, Func<bool> isProtecting, TimeProvider time,
-    ILogger<WebMonitorService> logger)
+    WebProxyHost host, UdpFilterHost game, AttackMode attack, Func<GuardConfig> readConfig, Func<bool> isProtecting,
+    TimeProvider time, ILogger<WebMonitorService> logger)
     : SupervisedService(time, logger)
 {
     private const int SuspiciousRefusals = 10;
@@ -44,13 +45,20 @@ internal sealed class WebMonitorService(
         _tickedAt = now;
         host.Visitors.Sweep();
 
+        ReportAttack(attack.Observe(
+            (recent.Requests - recent.Assets + recent.RefusedConnections) / elapsed, TimeSpan.FromSeconds(elapsed)));
         var rate = recent.Requests / elapsed;
         _peak = Math.Max(_peak, rate);
         var certificateWarning = DescribeCertificates();
         host.Snapshot = new WebSnapshot(
             host.Status, rate, isProtecting() ? recent.Refused / elapsed : 0, host.Visitors.OpenConnections,
-            game.Flows.Addresses + host.Visitors.CountWhere(address => game.Flows.UsageOf(address) is null),
-            ReadCountsOfThisMode(counts), certificateWarning);
+            game.Flows.Addresses + host.Visitors.CountRecent(address => game.Flows.UsageOf(address) is null),
+            ReadCountsOfThisMode(counts), certificateWarning)
+        {
+            Attack = attack.Setting,
+            IsUnderAttack = attack.IsDetected,
+            IsPuzzleOn = attack.IsActive && isProtecting()
+        };
 
         ReportError();
         ReportCertificates(certificateWarning, now);
@@ -92,6 +100,27 @@ internal sealed class WebMonitorService(
         return first.ExpiresAt <= now ? $"sertifikat {first.File} sudah kedaluwarsa"
             : first.ExpiresAt - now <= CertificateNotice ? $"sertifikat {first.File} kedaluwarsa dalam {Wording.TimeLeft(first.ExpiresAt - now)}"
             : "";
+    }
+
+    private void ReportAttack(AttackEvent? attackEvent)
+    {
+        switch (attackEvent)
+        {
+            case AttackEvent.Started started:
+                logger.LogWarning(
+                    "Serangan web terdeteksi: {Rate:F0} request per detik, batasnya {Limit}. {Reaction}",
+                    started.PerSecond, readConfig().AttackDetection.Web.RequestsPerSecond,
+                    !isProtecting() ? "Mode monitor hanya mencatat, tidak ada yang diblokir"
+                        : attack.IsActive ? "Under Attack Mode menyala, pengunjung web harus mengerjakan puzzle dulu"
+                        : "Under Attack Mode dimatikan, jadi yang bekerja hanya batas per IP");
+                break;
+
+            case AttackEvent.Ended ended:
+                logger.LogWarning(
+                    "Serangan web selesai setelah {Duration}. Puncaknya {Peak:F0} request per detik",
+                    Wording.Duration(ended.Duration), ended.PeakPerSecond);
+                break;
+        }
     }
 
     private void ReportError()

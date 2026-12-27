@@ -8,6 +8,7 @@ internal enum StartupAction
     CleanUp,
     SetSecret,
     ImportPem,
+    HashPassword,
     ShowHelp,
     ShowVersion,
     Reject
@@ -28,6 +29,7 @@ internal sealed record StartupOptions(StartupAction Action, string ConfigPath, s
           --secret <nama>   menyimpan password dengan enkripsi Windows, contoh: --secret cert-password
           --pem <sertifikat> <kunci>
                             mengubah sertifikat .crt/.pem dan kuncinya menjadi .pfx, lalu menyimpan password-nya
+          --password        membuat hash password untuk web.protectedAreas
           --cleanup         menghapus semua aturan firewall buatan GTPS-GUARD, lalu keluar
           --version         menampilkan versi
           --help            menampilkan bantuan ini
@@ -39,6 +41,7 @@ internal sealed record StartupOptions(StartupAction Action, string ConfigPath, s
         ["--help" or "-h" or "/?"] => new(StartupAction.ShowHelp, ""),
         ["--version"] => new(StartupAction.ShowVersion, ""),
         ["--cleanup"] => new(StartupAction.CleanUp, ""),
+        ["--password"] => new(StartupAction.HashPassword, ""),
         ["--secret", ..] => ReadSecret(args, Path.Combine(baseFolder, "config.json")),
         ["--pem", ..] => ReadPem(args, Path.Combine(baseFolder, "config.json")),
         ["--config", var path, "--secret", ..] when IsUsablePath(path) => ReadSecret([.. args.Skip(2)], Path.GetFullPath(path)),

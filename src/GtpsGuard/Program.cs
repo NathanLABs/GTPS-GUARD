@@ -52,6 +52,9 @@ internal static class Program
 
             case StartupAction.ImportPem:
                 return ImportPem(options);
+
+            case StartupAction.HashPassword:
+                return MakePasswordHash(console);
         }
 
         using var instance = SingleInstance.TryAcquire(@"Global\GTPS-GUARD");
@@ -108,6 +111,22 @@ internal static class Program
         Console.WriteLine(value.Length == 0 ? $"{options.SecretName} sudah dihapus." : $"{options.SecretName} sudah disimpan.");
         if (Environment.GetEnvironmentVariable(SecretStore.VariableFor(options.SecretName)) is { Length: > 0 })
             Console.WriteLine($"Tapi environment variable {SecretStore.VariableFor(options.SecretName)} masih ada, dan itu yang dipakai.");
+        return Success;
+    }
+
+    private static int MakePasswordHash(ConsoleSession console)
+    {
+        Console.Write("Ketik password untuk halaman itu, lalu Enter. Tulisannya tidak akan kelihatan: ");
+        var password = console.ReadHidden();
+        Console.WriteLine();
+        if (password.Length < 8)
+        {
+            Console.Error.WriteLine("Password minimal 8 huruf.");
+            return Failure;
+        }
+
+        Console.WriteLine("Tempel ini di web.protectedAreas, di belakang nama penggunanya:");
+        Console.WriteLine($"\"{PasswordHash.Create(password)}\"");
         return Success;
     }
 

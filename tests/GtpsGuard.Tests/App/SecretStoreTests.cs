@@ -44,6 +44,28 @@ public sealed class SecretStoreTests : IDisposable
     }
 
     [Fact]
+    public void Key_is_random_per_installation_and_stays_the_same_afterwards()
+    {
+        using var other = new TempFolder();
+        var key = _store.ReadOrCreateKey("cookie-key", _ => Assert.Fail("harusnya tersimpan"));
+
+        Assert.Equal(32, key.Length);
+        Assert.Equal(key, new SecretStore(_folder.PathOf("config.secrets.json")).ReadOrCreateKey("cookie-key", _ => { }));
+        Assert.NotEqual(key, new SecretStore(other.PathOf("config.secrets.json")).ReadOrCreateKey("cookie-key", _ => { }));
+    }
+
+    [Fact]
+    public void Key_that_cannot_be_saved_still_works_until_the_restart()
+    {
+        Exception? problem = null;
+
+        var key = new SecretStore(_folder.PathOf("tidak-ada/config.secrets.json")).ReadOrCreateKey("cookie-key", error => problem = error);
+
+        Assert.Equal(32, key.Length);
+        Assert.IsType<DirectoryNotFoundException>(problem);
+    }
+
+    [Fact]
     public void Environment_variable_wins()
     {
         const string name = "tes-variabel";

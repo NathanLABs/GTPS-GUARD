@@ -10,10 +10,9 @@ namespace GtpsGuard.Web;
 
 internal sealed class RequestForwarder(IHttpForwarder forwarder, Upstream upstream, WebProxyHost host)
 {
-    public async Task SendAsync(HttpContext context, WebConfig web, ClientAddress visitor, RequestKind kind)
+    public async Task SendAsync(HttpContext context, WebConfig web, ClientAddress visitor, RequestKind kind, bool isSecure)
     {
         var method = context.Request.Method;
-        var isTrusted = context.Features.Get<WebConnection>() is { Visitor: null };
         var request = new ForwarderRequestConfig
         {
             ActivityTimeout = TimeSpan.FromSeconds(web.Timeouts.UpstreamSeconds),
@@ -23,7 +22,7 @@ internal sealed class RequestForwarder(IHttpForwarder forwarder, Upstream upstre
 
         var error = await forwarder.SendAsync(
             context, upstream.PrefixFor(visitor), upstream.InvokerFor(method), request,
-            new HeaderTransformer(upstream, visitor, isTrusted), context.RequestAborted);
+            new HeaderTransformer(upstream, visitor, isSecure), context.RequestAborted);
 
         if (error == ForwarderError.None)
         {
@@ -39,7 +38,7 @@ internal sealed class RequestForwarder(IHttpForwarder forwarder, Upstream upstre
         await RequestGuard.RefuseAsync(context, context.Response.StatusCode, "Server game sedang tidak bisa dihubungi. Coba lagi sebentar.");
     }
 
-    private sealed class HeaderTransformer(Upstream upstream, ClientAddress visitor, bool isTrusted) : HttpTransformer
+    private sealed class HeaderTransformer(Upstream upstream, ClientAddress visitor, bool isSecure) : HttpTransformer
     {
         private const string ForwardedProto = "X-Forwarded-Proto";
 
@@ -65,9 +64,6 @@ internal sealed class RequestForwarder(IHttpForwarder forwarder, Upstream upstre
                     request.Headers.Remove(name);
             }
 
-            var isSecure = isTrusted && context.Request.Headers[ForwardedProto].ToString() is "http" or "https"
-                ? context.Request.Headers[ForwardedProto].ToString() == "https"
-                : context.Request.IsHttps;
             request.Headers.TryAddWithoutValidation("X-Forwarded-For", visitor.ToString());
             request.Headers.TryAddWithoutValidation(ForwardedProto, isSecure ? "https" : "http");
 

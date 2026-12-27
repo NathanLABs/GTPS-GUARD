@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Sebentar, sedang diperiksa</title>
+<style>
+  :root {
+    --langit: #a9dcef;
+    --tulisan: #12303d;
+    --rumput: #5aa832;
+    --rumput-muda: #7cc447;
+    --tanah: #8a5a34;
+    --celah: #6f4526;
+    --batang: #6b4226;
+    --daun: #3f8f2c;
+    --daun-muda: #67b53c;
+    --daun-tua: #2c6d22;
+    --buah: #ffc531;
+    --petak: 48px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --langit: #14293a;
+      --tulisan: #e2eff5;
+      --rumput: #3c7a2a;
+      --rumput-muda: #4e9335;
+      --tanah: #553820;
+      --celah: #412a17;
+      --daun: #2f7324;
+      --daun-muda: #4d9330;
+      --daun-tua: #20541a;
+    }
+  }
+
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--langit);
+    color: var(--tulisan);
+    font: 1.0625rem/1.55 "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+  }
+  main {
+    flex: 1;
+    width: min(100%, 68rem);
+    margin: 0 auto;
+    padding: clamp(2rem, 8vh, 6rem) clamp(1.25rem, 5vw, 3rem) 0;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-around;
+    gap: 2rem 3rem;
+  }
+  .pesan { flex: 1 1 20rem; max-width: 34rem; }
+  h1 {
+    font-size: clamp(1.9rem, 1.2rem + 3.2vw, 3.1rem);
+    line-height: 1.1;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+  p { margin-top: 1.1rem; max-width: 46ch; }
+  #kabar { font-weight: 700; min-height: 1.55em; }
+  button {
+    margin-top: 1.25rem;
+    padding: 0.7rem 1.1rem;
+    font: inherit;
+    font-weight: 700;
+    color: #fff;
+    background: var(--daun-tua);
+    border: 0;
+    cursor: pointer;
+  }
+  button:focus-visible { outline: 3px solid var(--tulisan); outline-offset: 3px; }
+
+  /* pohonnya berdiri pas di atas rumput */
+  svg {
+    align-self: flex-end;
+    display: block;
+    width: clamp(10rem, 34vw, 21rem);
+    margin: 0 auto;
+    shape-rendering: crispEdges;
+  }
+  svg g { display: none; }
+  .t1 .bibit, .t2 .tunas, .t3 .kecil, .t4 .besar, .t5 .besar, .t5 .buah { display: block; }
+  .gagal .tunas { display: block; opacity: 0.55; }
+  .tanah {
+    height: clamp(5rem, 20vh, 11rem);
+    border-top: 14px solid var(--rumput);
+    background:
+      linear-gradient(90deg, var(--rumput-muda) 50%, transparent 50%) 0 0 / var(--petak) 7px repeat-x,
+      linear-gradient(90deg, var(--celah) 3px, transparent 3px) 0 0 / var(--petak) var(--petak),
+      linear-gradient(var(--celah) 3px, transparent 3px) 0 0 / var(--petak) var(--petak),
+      var(--tanah);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    svg g { transform-origin: 50% 100%; animation: tumbuh 0.28s steps(4); }
+  }
+  @keyframes tumbuh { from { transform: scale(0.82); } }
+</style>
+</head>
+<body class="t1">
+<main>
+  <div class="pesan">
+    <h1>Sebentar, server ini lagi diserang</h1>
+    <p>Browser kamu sedang mengerjakan soal hitungan singkat, supaya kami tahu kamu bukan robot. Halamannya terbuka sendiri begitu selesai.</p>
+    <p id="kabar" role="status">Menanam bibit</p>
+    <noscript><p>Halaman ini butuh JavaScript. Nyalakan JavaScript di pengaturan browser, lalu muat ulang.</p></noscript>
+    <button id="ulang" type="button" hidden>Coba lagi</button>
+  </div>
+  <svg viewBox="0 0 24 26" aria-hidden="true">
+    <g class="bibit"><path fill="var(--buah)" d="M11 24h2v2h-2z"/></g>
+    <g class="tunas">
+      <path fill="var(--daun)" d="M11 20h2v6h-2z"/>
+      <path fill="var(--daun-muda)" d="M6 17h3v1h1v1h1v2H8v-1H7v-1H6zM18 15h-3v1h-1v1h-1v2h3v-1h1v-1h1zM11 18h2v2h-2z"/>
+    </g>
+    <g class="kecil">
+      <path fill="var(--batang)" d="M11 17h2v9h-2z"/>
+      <path fill="var(--daun)" d="M9 9h6v1h1v2h1v4h-1v2H8v-2H7v-4h1v-2h1z"/>
+      <path fill="var(--daun-muda)" d="M9 10h3v1H9zM13 13h2v1h-2zM8 14h2v1H8z"/>
+      <path fill="var(--daun-tua)" d="M8 17h8v1H8z"/>
+    </g>
+    <g class="besar">
+      <path fill="var(--batang)" d="M10 14h4v11h1v1H9v-1h1z"/>
+      <path fill="var(--daun)" d="M8 1h8v1h2v2h2v3h2v6h-2v2H4v-2H2V7h2V4h2V2h2z"/>
+      <path fill="var(--daun-muda)" d="M8 2h5v1H8zM5 5h3v1H5zM13 6h4v1h-4zM3 9h3v1H3zM9 10h3v1H9zM16 10h3v1h-3z"/>
+      <path fill="var(--daun-tua)" d="M4 14h16v1h-2v1h-4v-1h-4v1H6v-1H4zM2 12h2v1H2zM20 12h2v1h-2z"/>
+    </g>
+    <g class="buah"><path fill="var(--buah)" d="M7 7h2v2H7zM14 3h2v2h-2zM17 7h2v2h-2zM11 12h2v2h-2zM5 11h2v2H5z"/></g>
+  </svg>
+</main>
+<div class="tanah"></div>
+<script>
+(function () {
+  var kabar = document.getElementById('kabar'), tombol = document.getElementById('ulang');
+  var tahap = ['', 'Menanam bibit', 'Sudah bertunas', 'Makin tinggi', 'Sebentar lagi berbuah', 'Selesai, membuka halaman'];
+
+  function tumbuh(n) { document.body.className = 't' + n; kabar.textContent = tahap[n]; }
+  function gagal(teks) { document.body.className = 'gagal'; kabar.textContent = teks; tombol.hidden = false; }
+  function ingat(isi) {
+    try { if (isi !== undefined) sessionStorage.setItem('gtpsguard', isi); return +sessionStorage.getItem('gtpsguard') || 0; }
+    catch (e) { return 0; }
+  }
+
+  tombol.onclick = function () { ingat(0); location.reload(); };
+
+  var soal = (document.cookie.match(/(?:^|; )gtpsguard_soal=([^;]+)/) || [])[1];
+  if (!soal) return gagal('Cookie di browser kamu dimatikan, jadi jawabannya tidak bisa dikirim. Nyalakan cookie untuk situs ini, lalu coba lagi.');
+  if (ingat(ingat() + 1) > 3) return gagal('Jawabannya belum diterima juga. Kalau kamu pakai VPN, matikan dulu, lalu coba lagi.');
+
+  // SHA-256 sendiri, soalnya punya browser cuma bisa dipakai di HTTPS
+  function buatPencari(tanda, sulit) {
+    var K = [], H = [], W = new Int32Array(64), n, i;
+    function pecahan(x) { return (x - Math.floor(x)) * 4294967296 | 0; }
+    for (n = 2; K.length < 64; n++) {
+      for (i = 2; i * i <= n && n % i; i++);
+      if (i * i <= n) continue;
+      if (H.length < 8) H.push(pecahan(Math.sqrt(n)));
+      K.push(pecahan(Math.pow(n, 1 / 3)));
+    }
+    for (i = 0; i < tanda.length; i++) W[i >> 2] |= tanda.charCodeAt(i) << 24 - i % 4 * 8;
+
+    return function (dari, sampai) {
+      for (var n = dari; n < sampai; n++) {
+        var angka = '' + n, t, x, y, p = tanda.length;
+        W[11] = W[12] = W[13] = W[14] = 0;
+        for (t = 0; t < angka.length; t++, p++) W[p >> 2] |= angka.charCodeAt(t) << 24 - p % 4 * 8;
+        W[p >> 2] |= 128 << 24 - p % 4 * 8;
+        W[15] = p * 8;
+        for (t = 16; t < 64; t++) {
+          x = W[t - 15]; y = W[t - 2];
+          W[t] = W[t - 16] + W[t - 7]
+            + ((x >>> 7 | x << 25) ^ (x >>> 18 | x << 14) ^ x >>> 3)
+            + ((y >>> 17 | y << 15) ^ (y >>> 19 | y << 13) ^ y >>> 10);
+        }
+        var a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+        for (t = 0; t < 64; t++) {
+          x = h + ((e >>> 6 | e << 26) ^ (e >>> 11 | e << 21) ^ (e >>> 25 | e << 7)) + (e & f ^ ~e & g) + K[t] + W[t] | 0;
+          y = ((a >>> 2 | a << 30) ^ (a >>> 13 | a << 19) ^ (a >>> 22 | a << 10)) + (a & b ^ a & c ^ b & c) | 0;
+          h = g; g = f; f = e; e = d + x | 0; d = c; c = b; b = a; a = x + y | 0;
+        }
+        if ((a + H[0] | 0) >>> 32 - sulit === 0) return n;
+      }
+      return -1;
+    };
+  }
+
+  var bagian = soal.split('.'), sulit = +bagian[1], tanda = bagian[3] + '.', kira = Math.pow(2, sulit), sekali = 1 << 14;
+
+  function maju(sudah) { tumbuh(Math.min(4, 1 + Math.floor(4 * (1 - Math.exp(-sudah / kira))))); }
+  function kirim(angka) {
+    document.cookie = 'gtpsguard_jawaban=' + soal + '.' + angka + '; path=/; max-age=60; samesite=lax'
+      + (location.protocol === 'https:' ? '; secure' : '');
+    tumbuh(5);
+    setTimeout(function () { location.reload(); }, 400);
+  }
+  function kerjakanDiSini() {
+    var cari = buatPencari(tanda, sulit), n = 0;
+    (function sepotong() {
+      var ketemu = cari(n, n += sekali);
+      if (ketemu >= 0) return kirim(ketemu);
+      maju(n);
+      setTimeout(sepotong, 0);
+    })();
+  }
+
+  try {
+    var kode = 'onmessage=function(p){var cari=(' + buatPencari + ')(p.data[0],p.data[1]),n=0,k;'
+      + 'while((k=cari(n,n+=' + sekali + '))<0)postMessage([n]);postMessage([n,k])}';
+    var pekerja = new Worker(URL.createObjectURL(new Blob([kode], { type: 'text/javascript' })));
+    pekerja.onmessage = function (p) { p.data.length > 1 ? kirim(p.data[1]) : maju(p.data[0]); };
+    pekerja.onerror = function (e) { e.preventDefault(); pekerja.terminate(); kerjakanDiSini(); };
+    pekerja.postMessage([tanda, sulit]);
+  } catch (e) {
+    kerjakanDiSini();
+  }
+})();
+</script>
+</body>
+</html>

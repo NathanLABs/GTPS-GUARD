@@ -51,6 +51,7 @@ public class StartupOptionsTests
     {
         Assert.Equal(StartupAction.CleanUp, StartupOptions.Parse(["--cleanup"], Folder).Action);
         Assert.Equal(StartupAction.Reject, StartupOptions.Parse(["--cleanup", "sekarang"], Folder).Action);
+        Assert.Equal(StartupAction.HashPassword, StartupOptions.Parse(["--password"], Folder).Action);
     }
 
     [Fact]

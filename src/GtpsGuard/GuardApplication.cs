@@ -39,7 +39,10 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
                 LogLevel.Error, $"Log tidak bisa ditulis ke {config.LogFile.Folder}, akan dicoba lagi", error)),
             important: true);
 
-        using var host = BuildHost(file, screen);
+        using var puzzles = new BackgroundLineWriter(
+            new RollingLogFile(() => config.LogFile, _time, "puzzle"), _time, lost => $"({lost} baris tidak dicatat)");
+
+        using var host = BuildHost(file, screen, puzzles);
         var lifetime = host.Services.GetRequiredService<IHostApplicationLifetime>();
         var logger = host.Services.GetRequiredService<ILogger<GuardApplication>>();
         var finished = new ManualResetEventSlim();
@@ -68,6 +71,7 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
         finally
         {
             file.Dispose();
+            puzzles.Dispose();
             screen.Dispose();
             finished.Set();
         }
@@ -114,7 +118,7 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
         }
     }
 
-    private IHost BuildHost(BackgroundLineWriter file, BackgroundLineWriter screen)
+    private IHost BuildHost(BackgroundLineWriter file, BackgroundLineWriter screen, BackgroundLineWriter puzzles)
     {
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
 
@@ -139,7 +143,7 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
             .AddSingleton<Func<GuardConfig>>(() => config.Current);
 
         AddProtection(builder.Services);
-        AddWeb(builder.Services);
+        AddWeb(builder.Services, puzzles);
         AddMonitoring(builder.Services, screen);
         AddCommands(builder.Services, file, screen);
         return builder.Build();
@@ -184,8 +188,18 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
             s.GetRequiredService<Func<bool>>(), kill: Process.GetCurrentProcess().Kill, _time,
             s.GetRequiredService<ILogger<UdpFilterService>>()));
 
-    private void AddWeb(IServiceCollection services) => services
+    private void AddWeb(IServiceCollection services, BackgroundLineWriter puzzles) => services
         .AddSingleton<WebProxyHost>()
+        .AddSingleton<AttackMode>()
+        .AddSingleton<PasswordGate>()
+        .AddSingleton<PuzzleGate>()
+        .AddSingleton<UnderAttackPage>()
+        .AddSingleton(new PuzzleLog(line => puzzles.Post(line), () => config.Current, _time))
+        .AddSingleton(s => new Lazy<PuzzleBook>(() => new PuzzleBook(
+            s.GetRequiredService<SecretStore>().ReadOrCreateKey(SecretStore.CookieKey, error => s
+                .GetRequiredService<ILogger<PuzzleBook>>()
+                .LogWarning("Kunci cookie tidak bisa disimpan: {Reason}. Pengunjung harus mengulang puzzle setelah restart", Wording.Reason(error))),
+            _time)))
         .AddSingleton<WebOffenders>()
         .AddSingleton<WebProxyParts>()
         .AddSingleton<WebChecks>()
@@ -224,6 +238,7 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
         .AddSingleton<IGuardCommand, BanCommand>()
         .AddSingleton<IGuardCommand, UnbanCommand>()
         .AddSingleton<IGuardCommand, WhitelistCommand>()
+        .AddSingleton<IGuardCommand, AttackCommand>()
         .AddSingleton<IGuardCommand>(s => new SelftestCommand(s.GetRequiredService<ProtectionChecks>().Run))
         .AddSingleton<IGuardCommand, ReloadCommand>()
         .AddSingleton<IGuardCommand>(s => new ExitCommand(

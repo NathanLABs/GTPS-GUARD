@@ -17,7 +17,8 @@ namespace GtpsGuard.Web;
 
 internal sealed record WebProxyParts(
     WebProxyHost Host, AccessRules Access, Func<GuardConfig> ReadConfig, Func<bool> IsProtecting,
-    Func<ClientAddress, bool> IsRegular, WebOffenders Offenders, TimeProvider Time, ILoggerFactory Loggers);
+    Func<ClientAddress, bool> IsRegular, WebOffenders Offenders, AttackMode Attack, PuzzleGate Puzzles, PasswordGate Passwords,
+    TimeProvider Time, ILoggerFactory Loggers);
 
 internal sealed class WebProxy : IAsyncDisposable
 {
@@ -69,8 +70,7 @@ internal sealed class WebProxy : IAsyncDisposable
         var app = builder.Build();
         var upstream = new Upstream(web);
         var requests = new RequestGuard(
-            parts.Host, parts.Access, parts.ReadConfig, parts.IsProtecting, parts.IsRegular, parts.Offenders,
-            new RequestForwarder(app.Services.GetRequiredService<IHttpForwarder>(), upstream, parts.Host), parts.Time);
+            parts, new RequestForwarder(app.Services.GetRequiredService<IHttpForwarder>(), upstream, parts.Host));
         app.Run(requests.HandleAsync);
 
         var proxy = new WebProxy(app, upstream);

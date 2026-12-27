@@ -1,5 +1,6 @@
 using GtpsGuard.Configuration;
 using GtpsGuard.Filtering;
+using GtpsGuard.Protection;
 using GtpsGuard.Tests.Support;
 using GtpsGuard.Web;
 using Microsoft.Extensions.Logging;
@@ -9,10 +10,14 @@ namespace GtpsGuard.Tests.App.Web;
 
 public sealed class WebMonitorServiceTests : IDisposable
 {
+    private static readonly GuardConfig Config = new() { Monitor = new MonitorConfig { SummaryMinutes = 1 } };
+
     private readonly FakeTimeProvider _time = new(DateTimeOffset.UtcNow);
     private readonly ListLogger<WebMonitorService> _logger = new();
     private readonly WebProxyHost _host;
     private readonly UdpFilterHost _game;
+    private readonly AttackMode _attack;
+    private readonly TempFolder _folder = new();
     private readonly WebMonitorService _service;
     private bool _isProtecting;
 
@@ -20,11 +25,16 @@ public sealed class WebMonitorServiceTests : IDisposable
     {
         _host = new WebProxyHost(_time) { Status = new WebStatus(WebState.Running) };
         _game = new UdpFilterHost(_time);
+        _attack = new AttackMode(() => Config, StateStore.Open(_folder.PathOf("state.json"), out _));
         _service = new WebMonitorService(
-            _host, _game, () => new GuardConfig { Monitor = new MonitorConfig { SummaryMinutes = 1 } }, () => _isProtecting, _time, _logger);
+            _host, _game, _attack, () => Config, () => _isProtecting, _time, _logger);
     }
 
-    public void Dispose() => _service.Dispose();
+    public void Dispose()
+    {
+        _service.Dispose();
+        _folder.Dispose();
+    }
 
     [Fact]
     public void Rates_and_active_addresses_are_shown()
@@ -32,7 +42,7 @@ public sealed class WebMonitorServiceTests : IDisposable
         _isProtecting = true;
         Pass(1);
         for (var i = 0; i < 30; i++)
-            _host.Counters.NoteRequest();
+            _host.Counters.NoteRequest(RequestKind.Page);
         for (var i = 0; i < 12; i++)
             _host.Counters.NoteRefusal(WebVerdict.RequestsTooFast);
         _host.Visitors.Hold(Addresses.One("203.0.113.1"));
@@ -66,7 +76,7 @@ public sealed class WebMonitorServiceTests : IDisposable
         Assert.Empty(_logger.Entries);
 
         for (var i = 0; i < 120; i++)
-            _host.Counters.NoteRequest();
+            _host.Counters.NoteRequest(RequestKind.Page);
         Pass(1);
         Pass(60);
 
@@ -99,6 +109,34 @@ public sealed class WebMonitorServiceTests : IDisposable
         }
 
         Assert.Equal(2, _logger.MessagesAt(LogLevel.Error).Count());
+    }
+
+    [Fact]
+    public void Attack_on_the_web_starts_and_ends_and_game_files_do_not_count()
+    {
+        void Flood(RequestKind kind, int seconds)
+        {
+            for (var i = 0; i < seconds; i++)
+            {
+                for (var j = 0; j < 500; j++)
+                    _host.Counters.NoteRequest(kind);
+                Pass(1);
+            }
+        }
+
+        Flood(RequestKind.Asset, 20);
+        Assert.Empty(_logger.MessagesAt(LogLevel.Warning));
+
+        _isProtecting = true;
+        Flood(RequestKind.Page, 5);
+        Assert.True(_host.Snapshot is { IsUnderAttack: true, IsPuzzleOn: true });
+        Pass(120);
+
+        Assert.Collection(
+            _logger.MessagesAt(LogLevel.Warning),
+            m => Assert.Contains("500 request per detik, batasnya 200. Under Attack Mode menyala", m),
+            m => Assert.Contains("Serangan web selesai", m));
+        Assert.False(_host.Snapshot.IsPuzzleOn);
     }
 
     [Theory]

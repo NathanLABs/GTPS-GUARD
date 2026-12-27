@@ -23,6 +23,10 @@
     <InternalsVisibleTo Include="GtpsGuard.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Web\under-attack.html" LogicalName="under-attack.html" />
+  </ItemGroup>
+
   <!-- diisi tools/ambil-windivert.ps1 -->
   <ItemGroup>
     <None Include="..\..\lib\windivert\*.*" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"

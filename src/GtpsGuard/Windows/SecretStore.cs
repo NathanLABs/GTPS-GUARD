@@ -11,6 +11,9 @@ internal sealed class SecretStore(string path)
 {
     public const string CertificatePassword = "cert-password";
 
+    // dibuat sendiri, jadi gak perlu muncul di --secret
+    public const string CookieKey = "cookie-key";
+
     public static readonly IReadOnlyDictionary<string, string> Known = new Dictionary<string, string>
     {
         [CertificatePassword] = "password file sertifikat .pfx"
@@ -46,6 +49,25 @@ internal sealed class SecretStore(string path)
         }
     }
 
+    // kunci acak, beda di tiap pemasangan
+    public byte[] ReadOrCreateKey(string name, Action<Exception> onUnsaved)
+    {
+        if (Read(name) is { } text && TryDecode(text) is { Length: 32 } key)
+            return key;
+
+        var created = RandomNumberGenerator.GetBytes(32);
+        try
+        {
+            Write(name, Convert.ToBase64String(created));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException)
+        {
+            onUnsaved(error);
+        }
+
+        return created;
+    }
+
     public void Write(string name, string value)
     {
         lock (_lock)
@@ -63,6 +85,18 @@ internal sealed class SecretStore(string path)
                 FileMode.CreateNew, FileSystemRights.FullControl, FileShare.None, bufferSize: 4096, FileOptions.WriteThrough, OnlyAdministrators()))
                 JsonSerializer.Serialize(file, all);
             File.Move(temporary, path, overwrite: true);
+        }
+    }
+
+    private static byte[]? TryDecode(string text)
+    {
+        try
+        {
+            return Convert.FromBase64String(text);
+        }
+        catch (FormatException)
+        {
+            return null;
         }
     }
 

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using GtpsGuard.Bans;
 using GtpsGuard.Configuration;
 using GtpsGuard.Net;
@@ -38,10 +39,15 @@ internal sealed class WebProxyFixture : IAsyncDisposable
         Access = new AccessRules(() => _config, StateStore.Open(_folder.PathOf("state.json"), out _), Bans);
         Host = new WebProxyHost(TimeProvider.System);
         var offenders = new WebOffenders(Bans, Access, () => _config, a => Regulars.ContainsKey(a), OffenderLogger);
+        Attack = new AttackMode(() => _config, StateStore.Open(_folder.PathOf("attack.json"), out _));
+        var book = new Lazy<PuzzleBook>(() => new PuzzleBook(RandomNumberGenerator.GetBytes(32), TimeProvider.System));
+        var puzzles = new PuzzleGate(
+            book, new UnderAttackPage(), new PuzzleLog(PuzzleLines.Enqueue, () => _config, TimeProvider.System), Host, offenders,
+            TimeProvider.System);
         Service = new WebProxyService(
             new WebProxyParts(
-                Host, Access, () => _config, () => _isProtecting, a => Regulars.ContainsKey(a), offenders, TimeProvider.System,
-                NullLoggerFactory.Instance),
+                Host, Access, () => _config, () => _isProtecting, a => Regulars.ContainsKey(a), offenders, Attack, puzzles,
+                new PasswordGate(TimeProvider.System, PasswordLogger), TimeProvider.System, NullLoggerFactory.Instance),
             _folder.FullPath, () => CertificatePassword, Logger, retryEvery: TimeSpan.FromMilliseconds(300));
     }
 
@@ -60,6 +66,12 @@ internal sealed class WebProxyFixture : IAsyncDisposable
     public ListLogger<WebProxyService> Logger { get; } = new();
 
     public ListLogger<WebOffenders> OffenderLogger { get; } = new();
+
+    public ListLogger<PasswordGate> PasswordLogger { get; } = new();
+
+    public ConcurrentQueue<string> PuzzleLines { get; } = [];
+
+    public AttackMode Attack { get; }
 
     public ConcurrentDictionary<ClientAddress, bool> Regulars { get; } = [];
 
