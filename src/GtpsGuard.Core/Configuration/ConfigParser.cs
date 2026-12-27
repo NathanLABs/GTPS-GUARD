@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using GtpsGuard.Net;
+using GtpsGuard.Web;
 using Microsoft.Extensions.Logging;
 
 namespace GtpsGuard.Configuration;
@@ -12,6 +13,9 @@ public static partial class ConfigParser
     private const int MaxAddresses = 5_000;
     private const int MaxPaths = 100;
     private const int MaxCertificates = 20;
+    private const int MaxUserAgents = 200;
+    private const int MaxProtectedAreas = 50;
+    private const int MaxUsersPerArea = 50;
     private const int FewestRefusalsToBan = 30;
     private const int MaxBanSteps = 10;
     private const int MaxBanMinutes = 30 * 24 * 60;
@@ -29,6 +33,20 @@ public static partial class ConfigParser
     {
         ["monitor"] = GuardMode.Monitor,
         ["protect"] = GuardMode.Protect
+    };
+
+    private static readonly Dictionary<string, AttackSetting> AttackSettings = new()
+    {
+        ["auto"] = AttackSetting.Auto,
+        ["on"] = AttackSetting.On,
+        ["off"] = AttackSetting.Off
+    };
+
+    private static readonly Dictionary<string, RangeAction> RangeActions = new()
+    {
+        ["allow"] = RangeAction.Allow,
+        ["limit"] = RangeAction.Limit,
+        ["block"] = RangeAction.Block
     };
 
     private static readonly Dictionary<string, LogLevel> LogLevels = new()
@@ -102,7 +120,8 @@ public static partial class ConfigParser
             }),
             AttackDetection = root.Section("attackDetection", detection => new AttackDetectionConfig
             {
-                Udp = detection.Section("udp", udp => ReadUdpAttack(udp, defaults.AttackDetection.Udp))
+                Udp = detection.Section("udp", udp => ReadUdpAttack(udp, defaults.AttackDetection.Udp)),
+                Web = detection.Section("web", web => ReadWebAttack(web, defaults.AttackDetection.Web))
             }),
             Logging = root.Section("logging", logging => ReadLogging(logging, defaults.Logging))
         };
@@ -110,6 +129,8 @@ public static partial class ConfigParser
 
     private static WebConfig ReadWeb(ConfigSection web, WebConfig defaults, IReadOnlySet<int> rdpPorts)
     {
+        var userAgents = web.Section("userAgents", agents => (
+            Allowed: agents.UserAgents("whitelist", MaxUserAgents), Blocked: agents.UserAgents("blacklist", MaxUserAgents)));
         var config = new WebConfig
         {
             Enabled = web.Boolean("enabled", defaults.Enabled),
@@ -121,6 +142,20 @@ public static partial class ConfigParser
             TrustedProxies = AddressSet.From(web.Addresses("trustedProxies", MaxAddresses, isBlocking: false)),
             LoginPaths = web.Paths("loginPaths", defaults.LoginPaths, MaxPaths),
             AssetPaths = web.Paths("assetPaths", defaults.AssetPaths, MaxPaths),
+            UnderAttack = web.Section("underAttack", attack => new UnderAttackConfig
+            {
+                Mode = attack.Choice("mode", defaults.UnderAttack.Mode, AttackSettings),
+                Difficulty = attack.Integer("difficulty", defaults.UnderAttack.Difficulty, 10, 24),
+                PassMinutes = attack.Integer("passMinutes", defaults.UnderAttack.PassMinutes, 5, 1440),
+                LogSolved = attack.Boolean("logSolved", defaults.UnderAttack.LogSolved),
+                LogFailed = attack.Boolean("logFailed", defaults.UnderAttack.LogFailed)
+            }),
+            AllowedUserAgents = userAgents.Allowed,
+            BlockedUserAgents = userAgents.Blocked,
+            Range = web.Section("range", range => new RangeRules(
+                range.Choice("default", RangeAction.Limit, RangeActions), range.PathChoices("paths", MaxPaths, RangeActions))),
+            ProtectedAreas = web.List("protectedAreas", MaxProtectedAreas, area => new ProtectedArea(
+                new PathList([area.Path("path")]), area.Users("users", MaxUsersPerArea))),
             Limits = web.Section("limits", limits => ReadWebLimits(limits, defaults.Limits)),
             Timeouts = web.Section("timeouts", timeouts => new WebTimeoutsConfig
             {
@@ -189,6 +224,13 @@ public static partial class ConfigParser
         PacketsPerSecond = udp.Integer("packetsPerSecond", defaults.PacketsPerSecond, 100, 10_000_000),
         StartAfterSeconds = udp.Integer("startAfterSeconds", defaults.StartAfterSeconds, 1, 300),
         StopAfterSeconds = udp.Integer("stopAfterSeconds", defaults.StopAfterSeconds, 5, 3600)
+    };
+
+    private static WebAttackConfig ReadWebAttack(ConfigSection web, WebAttackConfig defaults) => new()
+    {
+        RequestsPerSecond = web.Integer("requestsPerSecond", defaults.RequestsPerSecond, 10, 1_000_000),
+        StartAfterSeconds = web.Integer("startAfterSeconds", defaults.StartAfterSeconds, 1, 300),
+        StopAfterSeconds = web.Integer("stopAfterSeconds", defaults.StopAfterSeconds, 5, 3600)
     };
 
     private static LoggingConfig ReadLogging(ConfigSection logging, LoggingConfig defaults)

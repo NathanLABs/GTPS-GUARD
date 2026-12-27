@@ -5,12 +5,21 @@ public sealed class WebCounters
 {
     private readonly long[] _verdicts = new long[Enum.GetValues<WebVerdict>().Length];
     private long _requests;
+    private long _assets;
+    private long _solved;
     private long _upstreamFailures;
     private long _loginRefusals;
     private Exception? _lastUpstreamError;
     private Exception? _lastError;
 
-    public void NoteRequest() => Interlocked.Increment(ref _requests);
+    public void NoteRequest(RequestKind kind)
+    {
+        Interlocked.Increment(ref _requests);
+        if (kind == RequestKind.Asset)
+            Interlocked.Increment(ref _assets);
+    }
+
+    public void NoteSolved() => Interlocked.Increment(ref _solved);
 
     public void NoteRefusal(WebVerdict verdict) => Interlocked.Increment(ref _verdicts[(int)verdict]);
 
@@ -35,7 +44,11 @@ public sealed class WebCounters
 
     public WebCounts Read() => new(
         Volatile.Read(ref _requests), Volatile.Read(ref _upstreamFailures), Volatile.Read(ref _loginRefusals),
-        [.. _verdicts.Select((_, i) => Volatile.Read(ref _verdicts[i]))]);
+        [.. _verdicts.Select((_, i) => Volatile.Read(ref _verdicts[i]))])
+    {
+        Assets = Volatile.Read(ref _assets),
+        Solved = Volatile.Read(ref _solved)
+    };
 }
 
 public sealed record WebCounts(long Requests, long UpstreamFailures, long LoginRefusals, IReadOnlyList<long> Verdicts)
@@ -47,10 +60,22 @@ public sealed record WebCounts(long Requests, long UpstreamFailures, long LoginR
         (WebVerdict.TooManyConnections, "koneksi dari satu IP kebanyakan"),
         (WebVerdict.ConnectionsTooFast, "koneksi baru terlalu cepat"),
         (WebVerdict.RequestsTooFast, "request terlalu cepat"),
+        (WebVerdict.BadUserAgent, "User-Agent diblokir"),
+        (WebVerdict.BadRange, "header Range ditolak"),
+        (WebVerdict.NeedsPuzzle, "belum mengerjakan puzzle"),
         (WebVerdict.ServerBusy, "web server game penuh")
     ];
 
     public static WebCounts None { get; } = new WebCounters().Read();
+
+    // file game. pas ada update jumlahnya bisa meledak, dan itu wajar
+    public long Assets { get; init; }
+
+    public long Solved { get; init; }
+
+    // yang ditolak sebelum sempat jadi request
+    public long RefusedConnections =>
+        Of(WebVerdict.ServerFull) + Of(WebVerdict.TooManyConnections) + Of(WebVerdict.ConnectionsTooFast);
 
     public long Refused => Verdicts.Skip((int)WebVerdict.Banned).Sum();
 
@@ -63,5 +88,9 @@ public sealed record WebCounts(long Requests, long UpstreamFailures, long LoginR
 
     public WebCounts Since(WebCounts before) => new(
         Requests - before.Requests, UpstreamFailures - before.UpstreamFailures, LoginRefusals - before.LoginRefusals,
-        [.. Verdicts.Select((count, i) => count - before.Verdicts[i])]);
+        [.. Verdicts.Select((count, i) => count - before.Verdicts[i])])
+    {
+        Assets = Assets - before.Assets,
+        Solved = Solved - before.Solved
+    };
 }

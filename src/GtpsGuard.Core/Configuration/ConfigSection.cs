@@ -9,8 +9,9 @@ namespace GtpsGuard.Configuration;
 internal sealed partial class ConfigSection(JsonElement element, string path, List<ConfigProblem> problems)
 {
     private const int MostProblemsPerList = 10;
+    private const string PathRequirement = "harus diawali garis miring, contoh \"/player/\" untuk semua isi folder itu";
 
-    private static readonly char[] InvalidDirectoryChars = [.. Path.GetInvalidPathChars(), '*', '?', '<', '>', '"'];
+    private static readonly char[] InvalidDirectoryChars = [.. System.IO.Path.GetInvalidPathChars(), '*', '?', '<', '>', '"'];
 
     private readonly List<string> _knownKeys = [];
 
@@ -109,9 +110,78 @@ internal sealed partial class ConfigSection(JsonElement element, string path, Li
         Texts(key, [], maxCount, name => name.Trim().Length > 0 && name.IndexOfAny(InvalidDirectoryChars) < 0,
             @"harus berisi nama file seperti ""sertifikat.pfx"" atau ""C:/ssl/sertifikat.pfx""");
 
-    public PathList Paths(string key, PathList fallback, int maxCount) => new(
-        Texts(key, fallback.Paths, maxCount, path => UrlPath().IsMatch(path),
-            "harus diawali garis miring, contoh \"/player/\" untuk semua isi folder itu"));
+    public PathList Paths(string key, PathList fallback, int maxCount) =>
+        new(Texts(key, fallback.Paths, maxCount, path => UrlPath().IsMatch(path), PathRequirement));
+
+    public string Path(string key)
+    {
+        if (TryGet(key, out var value) && value.ValueKind == JsonValueKind.String && UrlPath().IsMatch(value.GetString()!))
+            return value.GetString()!;
+
+        return Reject(key, PathRequirement, "/");
+    }
+
+    public UserAgentList UserAgents(string key, int maxCount) => new(
+        Texts(key, [], maxCount, text => text.Trim().Length > 0,
+            $"harus berisi potongan nama seperti \"sqlmap\", atau \"{UserAgentList.Missing}\" untuk yang tidak mengirim User-Agent"));
+
+    public IReadOnlyDictionary<string, T> PathChoices<T>(string key, int maxCount, IReadOnlyDictionary<string, T> choices)
+    {
+        var result = new Dictionary<string, T>();
+        foreach (var (path, value) in Members(key, maxCount, "\"/cache/\": \"allow\""))
+        {
+            if (!UrlPath().IsMatch(path))
+                Reject($"{key}.{path}", PathRequirement);
+            else if (value.ValueKind != JsonValueKind.String || !choices.TryGetValue(value.GetString()!, out var choice))
+                Reject($"{key}.{path}", $"pilihannya {Quote(choices.Keys)}, bukan {Shorten(value)}");
+            else
+                result[path] = choice;
+        }
+
+        return result;
+    }
+
+    public IReadOnlyDictionary<string, string> Users(string key, int maxCount)
+    {
+        var result = new Dictionary<string, string>();
+        foreach (var (name, value) in Members(key, maxCount, "\"budi\": \"pbkdf2-sha256$...\""))
+        {
+            // titik dua dipakai browser buat misahin nama dan password
+            if (name.Length == 0 || name.Contains(':'))
+                Reject(key, "nama tidak boleh kosong atau berisi titik dua");
+            else if (value.ValueKind != JsonValueKind.String || !PasswordHash.TryParse(value.GetString()!, out _))
+                Reject($"{key}.{name}", "harus berisi hash, bukan password biasa. Buat dengan GTPS-GUARD.exe --password");
+            else
+                result[name] = value.GetString()!;
+        }
+
+        if (result.Count == 0 && !problems.Any(p => p.Location.StartsWith(LocationOf(key), StringComparison.Ordinal)))
+            Reject(key, "isi minimal satu nama, kalau kosong halamannya tidak bisa dibuka siapa pun");
+        return result;
+    }
+
+    public IReadOnlyList<T> List<T>(string key, int maxCount, Func<ConfigSection, T> read)
+    {
+        if (!TryGet(key, out var value))
+            return [];
+
+        if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() > maxCount)
+            return Reject<IReadOnlyList<T>>(key, $"harus berupa daftar di dalam [ dan ], paling banyak {maxCount} isi", []);
+
+        var items = new List<T>();
+        foreach (var item in value.EnumerateArray())
+        {
+            var location = $"{key}[{items.Count + 1}]";
+            if (item.ValueKind != JsonValueKind.Object)
+                return Reject<IReadOnlyList<T>>(location, "harus berupa kelompok pengaturan yang diapit { dan }", []);
+
+            var section = new ConfigSection(item, LocationOf(location), problems);
+            items.Add(read(section));
+            section.RejectUnknownKeys();
+        }
+
+        return items;
+    }
 
     public IReadOnlyList<int> Ports(
         string key, IReadOnlyList<int> fallback, int maxCount, IReadOnlySet<int> rdpPorts, int minCount = 1)
@@ -202,6 +272,18 @@ internal sealed partial class ConfigSection(JsonElement element, string path, Li
             else if (!_knownKeys.Contains(property.Name))
                 problems.Add(new ConfigProblem(LocationOf(property.Name), DescribeUnknown(property.Name), IsUnknownKey: true));
         }
+    }
+
+    private IEnumerable<(string Name, JsonElement Value)> Members(string key, int maxCount, string example)
+    {
+        if (!TryGet(key, out var value))
+            return [];
+
+        if (value.ValueKind == JsonValueKind.Object && value.GetPropertyCount() <= maxCount)
+            return value.EnumerateObject().Select(member => (member.Name, member.Value));
+
+        Reject(key, $"harus ditulis seperti {{ {example} }}, paling banyak {maxCount} isi");
+        return [];
     }
 
     private IReadOnlyList<string> Texts(

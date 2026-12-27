@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using GtpsGuard.Configuration;
 using GtpsGuard.Net;
+using GtpsGuard.Web;
 
 namespace GtpsGuard.Protection;
 
@@ -15,6 +16,11 @@ public sealed record GuardState
     public DateTimeOffset ChosenAt { get; init; }
 
     public string ConfirmedLimits { get; init; } = "";
+
+    // pilihan perintah attack, dan isi config waktu itu
+    public AttackSetting? ChosenAttack { get; init; }
+
+    public AttackSetting ConfigAttackThen { get; init; }
 
     public IReadOnlyList<AddressRange> Whitelist { get; init; } = [];
 }

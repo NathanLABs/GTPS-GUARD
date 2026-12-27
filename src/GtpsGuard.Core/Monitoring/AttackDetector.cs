@@ -1,12 +1,12 @@
-using GtpsGuard.Configuration;
-
 namespace GtpsGuard.Monitoring;
+
+public readonly record struct AttackLimits(double PerSecond, int StartAfterSeconds, int StopAfterSeconds);
 
 public abstract record AttackEvent
 {
-    public sealed record Started(double PacketsPerSecond) : AttackEvent;
+    public sealed record Started(double PerSecond) : AttackEvent;
 
-    public sealed record Ended(TimeSpan Duration, double PeakPacketsPerSecond) : AttackEvent;
+    public sealed record Ended(TimeSpan Duration, double PeakPerSecond) : AttackEvent;
 }
 
 public sealed class AttackDetector
@@ -18,19 +18,19 @@ public sealed class AttackDetector
 
     public bool IsUnderAttack { get; private set; }
 
-    public AttackEvent? Observe(double packetsPerSecond, TimeSpan elapsed, UdpAttackConfig limits)
+    public AttackEvent? Observe(double perSecond, TimeSpan elapsed, AttackLimits limits)
     {
-        var isOver = packetsPerSecond > limits.PacketsPerSecond;
+        var isOver = perSecond > limits.PerSecond;
         _duration += elapsed;
-        _peak = Math.Max(_peak, packetsPerSecond);
+        _peak = Math.Max(_peak, perSecond);
 
         return IsUnderAttack
             ? ObserveAttack(isOver, elapsed, limits)
-            : ObserveNormal(packetsPerSecond, isOver, elapsed, limits);
+            : ObserveNormal(perSecond, isOver, elapsed, limits);
     }
 
     private AttackEvent.Started? ObserveNormal(
-        double packetsPerSecond, bool isOver, TimeSpan elapsed, UdpAttackConfig limits)
+        double perSecond, bool isOver, TimeSpan elapsed, AttackLimits limits)
     {
         // turun pelan, biar serangan yang on-off tetap kena
         _overLimit += isOver ? elapsed : -elapsed / 4;
@@ -44,10 +44,10 @@ public sealed class AttackDetector
             return null;
 
         IsUnderAttack = true;
-        return new AttackEvent.Started(packetsPerSecond);
+        return new AttackEvent.Started(perSecond);
     }
 
-    private AttackEvent.Ended? ObserveAttack(bool isOver, TimeSpan elapsed, UdpAttackConfig limits)
+    private AttackEvent.Ended? ObserveAttack(bool isOver, TimeSpan elapsed, AttackLimits limits)
     {
         _calm = isOver ? TimeSpan.Zero : _calm + elapsed;
         if (_calm < TimeSpan.FromSeconds(limits.StopAfterSeconds))

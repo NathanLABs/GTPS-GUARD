@@ -4,7 +4,8 @@ using System.Text.RegularExpressions;
 
 namespace GtpsGuard.Logging;
 
-public sealed partial class RollingLogFile(Func<LogFileOptions> readOptions, TimeProvider time) : ILineOutput
+public sealed partial class RollingLogFile(Func<LogFileOptions> readOptions, TimeProvider time, string name = "gtps-guard")
+    : ILineOutput
 {
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
@@ -102,10 +103,10 @@ public sealed partial class RollingLogFile(Func<LogFileOptions> readOptions, Tim
         }
     }
 
-    private static int LatestNumber(string folder, DateOnly date) =>
+    private int LatestNumber(string folder, DateOnly date) =>
         FindFiles(folder).Where(f => f.Date == date).Select(f => f.Number).DefaultIfEmpty(1).Max();
 
-    private static List<LogFile> FindFiles(string folder)
+    private List<LogFile> FindFiles(string folder)
     {
         if (!Directory.Exists(folder))
             return [];
@@ -114,7 +115,7 @@ public sealed partial class RollingLogFile(Func<LogFileOptions> readOptions, Tim
         foreach (var file in new DirectoryInfo(folder).EnumerateFiles())
         {
             var match = LogFileName().Match(file.Name);
-            if (match.Success && DateOnly.TryParseExact(
+            if (match.Success && match.Groups["name"].Value == name && DateOnly.TryParseExact(
                     match.Groups["date"].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
             {
                 var number = match.Groups["number"] is { Success: true } group
@@ -127,13 +128,13 @@ public sealed partial class RollingLogFile(Func<LogFileOptions> readOptions, Tim
         return files;
     }
 
-    private static string NameOf(DateOnly date, int number)
+    private string NameOf(DateOnly date, int number)
     {
         var suffix = number == 1 ? "" : string.Create(CultureInfo.InvariantCulture, $"_{number}");
-        return string.Create(CultureInfo.InvariantCulture, $"gtps-guard-{date:yyyy-MM-dd}{suffix}.log");
+        return string.Create(CultureInfo.InvariantCulture, $"{name}-{date:yyyy-MM-dd}{suffix}.log");
     }
 
-    [GeneratedRegex(@"\Agtps-guard-(?<date>[0-9]{4}-[0-9]{2}-[0-9]{2})(_(?<number>[2-9]|[1-9][0-9]{1,5}))?\.log\z")]
+    [GeneratedRegex(@"\A(?<name>[a-z-]+)-(?<date>[0-9]{4}-[0-9]{2}-[0-9]{2})(_(?<number>[2-9]|[1-9][0-9]{1,5}))?\.log\z")]
     private static partial Regex LogFileName();
 
     private sealed record LogFile(string Path, DateOnly Date, int Number, long Length);

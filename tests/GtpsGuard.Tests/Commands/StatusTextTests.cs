@@ -90,6 +90,38 @@ public class StatusTextTests
             StatusText.Full(Status with { Protection = Watching with { Web = web with { Status = new WebStatus(WebState.Failed, "port dipakai", "pindahkan") } } }));
     }
 
+    [Theory]
+    [InlineData(false, false, "tidak ada serangan")]
+    [InlineData(true, false, "ADA SERANGAN")]
+    [InlineData(false, true, "ADA SERANGAN KE WEB")]
+    [InlineData(true, true, "ADA SERANGAN KE GAME DAN WEB")]
+    public void Attack_is_named_after_what_it_hits(bool isGame, bool isWeb, string expected)
+    {
+        var web = WebSnapshot.None with { IsUnderAttack = isWeb };
+
+        Assert.EndsWith($"| {expected}", StatusText.OneLine(Watching with { Web = web }, Busy with { IsUnderAttack = isGame }));
+    }
+
+    [Fact]
+    public void Full_status_tells_whether_visitors_get_a_puzzle()
+    {
+        var counters = new WebCounters();
+        counters.NoteSolved();
+        var web = WebSnapshot.None with
+        {
+            Status = new WebStatus(WebState.Running),
+            IsUnderAttack = true,
+            IsPuzzleOn = true,
+            Counts = counters.Read()
+        };
+
+        Assert.Contains(
+            "MENYALA karena web sedang diserang, 1 puzzle berhasil", StatusText.Full(Status with { Protection = Blocking with { Web = web } }));
+        Assert.Contains(
+            "(baru berlaku di mode protect)",
+            StatusText.Full(Status with { Protection = Watching with { Web = web with { IsPuzzleOn = false } } }));
+    }
+
     [Fact]
     public void One_line_status_puts_what_needs_attention_first()
     {

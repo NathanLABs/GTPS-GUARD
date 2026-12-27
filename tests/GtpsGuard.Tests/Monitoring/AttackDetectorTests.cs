@@ -1,16 +1,10 @@
-using GtpsGuard.Configuration;
 using GtpsGuard.Monitoring;
 
 namespace GtpsGuard.Tests.Monitoring;
 
 public class AttackDetectorTests
 {
-    private static readonly UdpAttackConfig Limits = new()
-    {
-        PacketsPerSecond = 1_000,
-        StartAfterSeconds = 5,
-        StopAfterSeconds = 60
-    };
+    private static readonly AttackLimits Limits = new(PerSecond: 1_000, StartAfterSeconds: 5, StopAfterSeconds: 60);
 
     private readonly AttackDetector _detector = new();
 
@@ -36,7 +30,7 @@ public class AttackDetectorTests
 
         var started = Assert.IsType<AttackEvent.Started>(Assert.Single(Observe(6_000, seconds: 1)));
 
-        Assert.Equal(6_000, started.PacketsPerSecond);
+        Assert.Equal(6_000, started.PerSecond);
         Assert.True(_detector.IsUnderAttack);
     }
 
@@ -91,7 +85,7 @@ public class AttackDetectorTests
         var ended = Assert.IsType<AttackEvent.Ended>(Assert.Single(Observe(10, seconds: 60)));
 
         Assert.Equal(TimeSpan.FromSeconds(30), ended.Duration);
-        Assert.Equal(90_000, ended.PeakPacketsPerSecond);
+        Assert.Equal(90_000, ended.PeakPerSecond);
     }
 
     [Fact]
@@ -103,7 +97,7 @@ public class AttackDetectorTests
         Assert.IsType<AttackEvent.Started>(Assert.Single(Observe(5_000, seconds: 5)));
         var ended = Assert.IsType<AttackEvent.Ended>(Assert.Single(Observe(10, seconds: 60)));
 
-        Assert.Equal(5_000, ended.PeakPacketsPerSecond);
+        Assert.Equal(5_000, ended.PeakPerSecond);
         Assert.Equal(TimeSpan.FromSeconds(5), ended.Duration);
     }
 
@@ -111,14 +105,14 @@ public class AttackDetectorTests
     public void Raising_the_limit_during_an_attack_takes_effect_at_once()
     {
         Observe(5_000, seconds: 5);
-        var higher = Limits with { PacketsPerSecond = 10_000 };
+        var higher = Limits with { PerSecond = 10_000 };
 
         var events = Observe(5_000, seconds: 60, higher);
 
         Assert.IsType<AttackEvent.Ended>(Assert.Single(events));
     }
 
-    private List<AttackEvent> Observe(double packetsPerSecond, int seconds, UdpAttackConfig? limits = null)
+    private List<AttackEvent> Observe(double packetsPerSecond, int seconds, AttackLimits? limits = null)
     {
         var events = new List<AttackEvent>();
         for (var second = 0; second < seconds; second++)

@@ -17,5 +17,8 @@ public enum WebVerdict
     TooManyConnections,
     ConnectionsTooFast,
     RequestsTooFast,
+    BadUserAgent,
+    BadRange,
+    NeedsPuzzle,
     ServerBusy
 }

@@ -18,6 +18,14 @@ public static class StatusText
         _ => "monitor (hanya mencatat, tidak ada yang diblokir)"
     };
 
+    public static string Attack(AttackSetting setting, bool isDetected) => (setting, isDetected) switch
+    {
+        (AttackSetting.On, _) => "menyala terus, sesuai pilihan Anda",
+        (AttackSetting.Off, _) => "dimatikan",
+        (_, true) => "MENYALA karena web sedang diserang",
+        _ => "mati, dan menyala sendiri saat web diserang"
+    };
+
     public static string OneLine(ProtectionSnapshot protection, MonitorSnapshot? traffic)
     {
         var isProtecting = protection.Mode == GuardMode.Protect;
@@ -48,7 +56,7 @@ public static class StatusText
             parts.Add($"pemain {Wording.Whole(players)}");
         if (protection.Web.ActiveAddresses > 0)
             parts.Add($"IP aktif {Wording.Whole(protection.Web.ActiveAddresses)}");
-        parts.Add(DescribeAttack(traffic));
+        parts.Add(DescribeAttack(traffic, protection.Web));
         return string.Join(" | ", parts);
     }
 
@@ -57,7 +65,7 @@ public static class StatusText
         var rows = new List<(string Label, string Value)>();
         AddProtection(rows, status.Protection);
         AddWeb(rows, status.Protection, status.Config.Web);
-        AddTraffic(rows, status.Traffic);
+        AddTraffic(rows, status.Traffic, status.Protection.Web);
 
         rows.AddRange(status.Config.Game.UdpPorts.Select(port => ("Server game", status.OpenUdpPorts.Contains(port)
             ? $"aktif di UDP {port}"
@@ -113,6 +121,9 @@ public static class StatusText
         if (web.Counts.Refused > 0)
             rows.Add(("Alasan ditolak", web.Counts.RefusalDetails));
         rows.Add(("Koneksi web", Wording.Whole(web.Connections)));
+        rows.Add(("Under Attack", Attack(web.Attack, web.IsUnderAttack)
+            + (web.Counts.Solved > 0 ? $", {Wording.Whole(web.Counts.Solved)} puzzle berhasil" : "")
+            + (web.IsPuzzleOn || protection.Mode == GuardMode.Protect ? "" : " (baru berlaku di mode protect)")));
         if (protection.Firewall.Problem.Length > 0)
             rows.Add(("Izin port web", $"belum tentu terpasang di Windows Firewall: {protection.Firewall.Problem}"));
         if (web.CertificateWarning.Length > 0)
@@ -124,7 +135,7 @@ public static class StatusText
         : $"web {Wording.Whole(web.RequestsPerSecond)} req/dtk"
             + (isProtecting && web.RefusedPerSecond >= 0.5 ? $" (ditolak {Wording.Whole(web.RefusedPerSecond)}/dtk)" : "");
 
-    private static void AddTraffic(List<(string Label, string Value)> rows, MonitorSnapshot? traffic)
+    private static void AddTraffic(List<(string Label, string Value)> rows, MonitorSnapshot? traffic, WebSnapshot web)
     {
         if (traffic is null)
         {
@@ -132,7 +143,7 @@ public static class StatusText
             return;
         }
 
-        rows.Add(("Serangan", DescribeAttack(traffic)));
+        rows.Add(("Serangan", DescribeAttack(traffic, web)));
         rows.Add(("UDP masuk", $"{Wording.Whole(traffic.Rates.UdpPacketsPerSecond)} paket per detik (seluruh server)"));
         rows.Add(("Bandwidth masuk", $"{Wording.OneDecimal(traffic.Rates.InboundMbps)} Mbps (seluruh server)"));
         rows.Add(("Koneksi TCP", $"{Wording.Whole(traffic.Rates.TcpConnections)} (seluruh server)"));
@@ -165,6 +176,11 @@ public static class StatusText
             : $"{bans}. Windows Firewall mati atau diatur Group Policy, jadi ban untuk web TIDAK berlaku";
     }
 
-    private static string DescribeAttack(MonitorSnapshot traffic) =>
-        traffic.IsUnderAttack ? "ADA SERANGAN" : "tidak ada serangan";
+    private static string DescribeAttack(MonitorSnapshot traffic, WebSnapshot web) => (traffic.IsUnderAttack, web.IsUnderAttack) switch
+    {
+        (true, true) => "ADA SERANGAN KE GAME DAN WEB",
+        (true, _) => "ADA SERANGAN",
+        (_, true) => "ADA SERANGAN KE WEB",
+        _ => "tidak ada serangan"
+    };
 }

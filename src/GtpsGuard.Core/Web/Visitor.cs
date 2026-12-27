@@ -8,6 +8,9 @@ namespace GtpsGuard.Web;
 public sealed class Visitor
 {
     private const int BurstSeconds = 10;
+    private const int PuzzlesPerMinute = 10;
+    private const int GuessesAtOnce = 5;
+    private const int SecondsPerGuess = 180;
 
     private readonly Lock _lock = new();
     private readonly double _secondsPerTick;
@@ -18,6 +21,8 @@ public sealed class Visitor
     private TokenBucket _logins;
     private TokenBucket _assets;
     private TokenBucket _patience;
+    private TokenBucket _puzzles;
+    private TokenBucket _guesses;
     private int _open;
     private int _holds;
     private long _seenAt;
@@ -49,6 +54,32 @@ public sealed class Visitor
                 _ => TryTake(ref _pages, limits.RequestsPerSecondPerIp, now)
             };
         }
+    }
+
+    // false = minta puzzle terus tapi gak pernah dikerjain
+    public bool TryAskPuzzle(long now)
+    {
+        lock (_lock)
+            return _puzzles.TryTake(PuzzlesPerMinute / 60.0, PuzzlesPerMinute, now, _secondsPerTick);
+    }
+
+    public void NoteSolved()
+    {
+        lock (_lock)
+            _puzzles = default;
+    }
+
+    // lima kali nebak password, habis itu sekali tiap tiga menit
+    public bool TryGuess(long now)
+    {
+        lock (_lock)
+            return _guesses.TryTake(1.0 / SecondsPerGuess, GuessesAtOnce, now, _secondsPerTick);
+    }
+
+    public void ForgiveGuesses()
+    {
+        lock (_lock)
+            _guesses = default;
     }
 
     // true = sudah keterlaluan, waktunya diban
@@ -105,6 +136,12 @@ public sealed class Visitor
     {
         lock (_lock)
             _holds--;
+    }
+
+    internal bool IsQuiet(long quietSince)
+    {
+        lock (_lock)
+            return _holds == 0 && _seenAt <= quietSince;
     }
 
     internal bool TryRetire(long quietSince)

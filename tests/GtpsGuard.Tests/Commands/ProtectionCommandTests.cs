@@ -4,6 +4,7 @@ using GtpsGuard.Configuration;
 using GtpsGuard.Net;
 using GtpsGuard.Protection;
 using GtpsGuard.Tests.Support;
+using GtpsGuard.Web;
 using Microsoft.Extensions.Time.Testing;
 
 namespace GtpsGuard.Tests.Commands;
@@ -33,6 +34,27 @@ public sealed class ProtectionCommandTests : IDisposable
     }
 
     public void Dispose() => _folder.Dispose();
+
+    [Fact]
+    public void Under_attack_mode_is_shown_and_changed()
+    {
+        var attack = new AttackMode(() => _config, _state);
+        var command = new AttackCommand(attack, () => _config, () => _modes.Current);
+        _config = _config with { Web = new WebConfig { Enabled = true } };
+
+        Assert.Contains("menyala sendiri saat web diserang", command.Execute([]));
+        Assert.Contains("baru berlaku setelah mode protect", command.Execute(["ON"]));
+        Assert.True(attack.IsActive);
+        _modes.Switch(GuardMode.Protect);
+        Assert.Equal("Under Attack Mode menyala terus, sesuai pilihan Anda.", command.Execute([]));
+        Assert.Equal("Under Attack Mode mati, dan tidak akan menyala sendiri.", command.Execute(["off"]));
+        Assert.StartsWith("Under Attack Mode menyala sendiri", command.Execute(["auto"]));
+        Assert.StartsWith("Tulis attack on", command.Execute(["nyala"]));
+        Assert.StartsWith("Tulis attack on", command.Execute(["on", "terus"]));
+
+        _config = _config with { Web = new WebConfig() };
+        Assert.Contains("web.enabled", command.Execute(["on"]));
+    }
 
     [Fact]
     public void Mode_shows_the_current_mode()

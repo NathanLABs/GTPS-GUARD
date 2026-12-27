@@ -20,6 +20,24 @@
     "trustedProxies": [], // isi cuma kalau pakai Cloudflare atau sejenisnya
     "loginPaths": ["/growtopia/server_data.php", "/player/"],
     "assetPaths": ["/cache/", "/growtopia/cache/"],
+    "underAttack": {
+      "mode": "auto", // auto, on, off
+      "difficulty": 18, // naik 1 = dua kali lebih lama
+      "passMinutes": 60,
+      "logSolved": true,
+      "logFailed": true
+    },
+    "userAgents": {
+      "whitelist": [], // bebas puzzle, tapi tetap kena batas per IP
+      "blacklist": [] // contoh isi: ["sqlmap", "nikto", "(kosong)"]
+    },
+    "range": {
+      "default": "limit", // allow, limit, block
+      "paths": {} // contoh isi: { "/cache/": "allow" }
+    },
+    "protectedAreas": [
+      // { "path": "/admin/", "users": { "budi": "hasil dari GTPS-GUARD.exe --password" } }
+    ],
     "limits": {
       "requestsPerSecondPerIp": 30,
       "loginsPerSecondPerIp": 30,
@@ -67,6 +85,11 @@
       "packetsPerSecond": 20000, // isi sekitar 3x angka paling ramai di server kamu
       "startAfterSeconds": 5,
       "stopAfterSeconds": 60
+    },
+    "web": {
+      "requestsPerSecond": 200, // tidak termasuk file game
+      "startAfterSeconds": 5,
+      "stopAfterSeconds": 120
     }
   },
 

@@ -48,7 +48,7 @@ public sealed class TrafficMonitor(
             return;
 
         var limits = config.AttackDetection.Udp;
-        Report(_detector.Observe(rates.UdpPacketsPerSecond, elapsed, limits), limits);
+        Report(_detector.Observe(rates.UdpPacketsPerSecond, elapsed, limits.Limits), limits);
         Volatile.Write(ref _latest, new MonitorSnapshot(rates, _detector.IsUnderAttack));
 
         _summary.Add(rates, elapsed);
@@ -63,7 +63,7 @@ public sealed class TrafficMonitor(
             case AttackEvent.Started started:
                 logger.LogWarning(
                     "Serangan terdeteksi: {Rate:F0} paket UDP per detik, batasnya {Limit}. {Reaction}",
-                    started.PacketsPerSecond, limits.PacketsPerSecond,
+                    started.PerSecond, limits.PacketsPerSecond,
                     readDefence() switch
                     {
                         (GuardMode.Monitor, _) => "Mode monitor hanya mencatat, tidak ada yang diblokir",
@@ -75,7 +75,7 @@ public sealed class TrafficMonitor(
             case AttackEvent.Ended ended:
                 logger.LogWarning(
                     "Serangan selesai setelah {Duration}. Puncaknya {Peak:F0} paket UDP per detik",
-                    Wording.Duration(ended.Duration), ended.PeakPacketsPerSecond);
+                    Wording.Duration(ended.Duration), ended.PeakPerSecond);
                 break;
         }
     }

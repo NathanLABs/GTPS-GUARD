@@ -1,4 +1,5 @@
 using GtpsGuard.Configuration;
+using GtpsGuard.Web;
 using Microsoft.Extensions.Logging;
 
 namespace GtpsGuard.Tests.Configuration;
@@ -303,6 +304,64 @@ public class ConfigParserTests
 
         Assert.StartsWith($"web.{key}", problem.Location);
         Assert.Contains(hint, problem.Message);
+    }
+
+    [Fact]
+    public void Under_attack_mode_browser_names_ranges_and_protected_areas_are_read()
+    {
+        var hash = PasswordHash.Create("rahasia", 100_000);
+        var config = ParseValid($$"""
+            {
+              "web": {
+                "underAttack": { "mode": "on", "difficulty": 20, "passMinutes": 30, "logSolved": false, "logFailed": false },
+                "userAgents": { "whitelist": ["UbiServices_SDK"], "blacklist": ["sqlmap", "(kosong)"] },
+                "range": { "default": "block", "paths": { "/cache/": "allow" } },
+                "protectedAreas": [{ "path": "/admin/", "users": { "budi": "{{hash}}" } }]
+              },
+              "attackDetection": { "web": { "requestsPerSecond": 50, "startAfterSeconds": 3, "stopAfterSeconds": 30 } }
+            }
+            """);
+
+        Assert.Equal(
+            new UnderAttackConfig { Mode = AttackSetting.On, Difficulty = 20, PassMinutes = 30, LogSolved = false, LogFailed = false },
+            config.Web.UnderAttack);
+        Assert.Equal(["UbiServices_SDK"], config.Web.AllowedUserAgents.Parts);
+        Assert.Equal(["sqlmap", "(kosong)"], config.Web.BlockedUserAgents.Parts);
+        Assert.True(config.Web.Range.IsAccepted("/cache/a", "bytes=0-1,3-4"));
+        Assert.False(config.Web.Range.IsAccepted("/", "bytes=0-1"));
+        var area = Assert.Single(config.Web.ProtectedAreas);
+        Assert.True(area.Path.Contains("/admin/x"));
+        Assert.Equal(hash, area.Users["budi"]);
+        Assert.Equal(new WebAttackConfig { RequestsPerSecond = 50, StartAfterSeconds = 3, StopAfterSeconds = 30 }, config.AttackDetection.Web);
+    }
+
+    [Theory]
+    [InlineData("underAttack", "{ \"mode\": \"nyala\" }", "web.underAttack.mode", "\"auto\", \"on\", \"off\"")]
+    [InlineData("underAttack", "{ \"difficulty\": 40 }", "web.underAttack.difficulty", "10 sampai 24")]
+    [InlineData("userAgents", "{ \"blacklist\": [\" \"] }", "web.userAgents.blacklist", "sqlmap")]
+    [InlineData("range", "{ \"paths\": { \"cache\": \"allow\" } }", "web.range.paths.cache", "garis miring")]
+    [InlineData("range", "{ \"paths\": { \"/cache/\": \"boleh\" } }", "web.range.paths./cache/", "\"limit\"")]
+    [InlineData("range", "{ \"paths\": [\"/cache/\"] }", "web.range.paths", "/cache/")]
+    [InlineData("protectedAreas", "{ \"path\": \"/admin/\" }", "web.protectedAreas", "daftar")]
+    [InlineData("protectedAreas", "[\"/admin/\"]", "web.protectedAreas[1]", "{ dan }")]
+    [InlineData("protectedAreas", "[{ \"path\": \"/admin/\", \"users\": { \"budi\": \"rahasia\" } }]", "web.protectedAreas[1].users.budi", "--password")]
+    [InlineData("protectedAreas", "[{ \"path\": \"/admin/\", \"users\": {} }]", "web.protectedAreas[1].users", "minimal satu")]
+    public void Wrong_setting_for_visitors_is_explained(string key, string value, string location, string hint)
+    {
+        var problem = ParseSingleProblem($$"""{ "web": { "{{key}}": {{value}} } }""");
+
+        Assert.Equal(location, problem.Location);
+        Assert.Contains(hint, problem.Message);
+    }
+
+    [Fact]
+    public void Protected_area_without_a_path_is_refused()
+    {
+        var hash = PasswordHash.Create("rahasia", 100_000);
+
+        var problem = ParseSingleProblem($$"""{ "web": { "protectedAreas": [{ "users": { "budi": "{{hash}}" } }] } }""");
+
+        Assert.Equal("web.protectedAreas[1].path", problem.Location);
     }
 
     [Fact]

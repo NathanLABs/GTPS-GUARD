@@ -8,8 +8,9 @@ public sealed class VisitorTable
 {
     private const int FewestPerIp = 10;
 
-    // jatahnya sudah penuh lagi setelah 10 detik, dua menit itu buat hitungan pelanggaran
-    private static readonly TimeSpan QuietTime = TimeSpan.FromMinutes(2);
+    // paling lama itu jatah nebak password, 5 kali 3 menit
+    private static readonly TimeSpan QuietTime = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan RecentTime = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan QuietTimeWhenFull = TimeSpan.FromSeconds(10);
 
     private readonly ConcurrentDictionary<ClientAddress, Visitor> _visitors = new();
@@ -85,7 +86,11 @@ public sealed class VisitorTable
 
     public void Sweep() => Sweep(QuietTime);
 
-    public int CountWhere(Func<ClientAddress, bool> condition) => _visitors.Count(visitor => condition(visitor.Key));
+    public int CountRecent(Func<ClientAddress, bool> condition)
+    {
+        var quietSince = Before(RecentTime);
+        return _visitors.Count(visitor => !visitor.Value.IsQuiet(quietSince) && condition(visitor.Key));
+    }
 
     private bool TryMakeRoom()
     {
@@ -102,9 +107,11 @@ public sealed class VisitorTable
         }
     }
 
+    private long Before(TimeSpan time) => _time.GetTimestamp() - (long)(time.TotalSeconds / _secondsPerTick);
+
     private void Sweep(TimeSpan quietTime)
     {
-        var quietSince = _time.GetTimestamp() - (long)(quietTime.TotalSeconds / _secondsPerTick);
+        var quietSince = Before(quietTime);
         foreach (var (key, visitor) in _visitors)
         {
             if (visitor.TryRetire(quietSince) && _visitors.TryRemove(key, out _))

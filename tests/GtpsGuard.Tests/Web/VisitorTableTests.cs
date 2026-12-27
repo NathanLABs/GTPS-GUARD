@@ -159,11 +159,11 @@ public class VisitorTableTests
         _table.Release(gone);
         _table.Hold(Address(2));
 
-        _time.Advance(TimeSpan.FromSeconds(100));
+        _time.Advance(TimeSpan.FromMinutes(14));
         _table.Sweep();
-        Assert.Equal(2, _table.Count);
+        Assert.Equal((2, 1), (_table.Count, _table.CountRecent(_ => true)));
 
-        _time.Advance(TimeSpan.FromSeconds(30));
+        _time.Advance(TimeSpan.FromMinutes(2));
         _table.Sweep();
         Assert.Equal(1, _table.Count);
         Assert.NotSame(gone, _table.Hold(Address(1)));
@@ -205,7 +205,7 @@ public class VisitorTableTests
         {
             while (!stop.IsCancellationRequested)
             {
-                _time.Advance(TimeSpan.FromMinutes(3));
+                _time.Advance(TimeSpan.FromMinutes(20));
                 table.Sweep();
             }
         }, TestContext.Current.CancellationToken);
@@ -223,7 +223,7 @@ public class VisitorTableTests
 
         await stop.CancelAsync();
         await sweeping;
-        _time.Advance(TimeSpan.FromMinutes(3));
+        _time.Advance(TimeSpan.FromMinutes(20));
         table.Sweep();
         Assert.Equal(0, table.Count);
     }
