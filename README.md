@@ -13,6 +13,7 @@ Tool untuk membantu melindungi Growtopia Private Server (GTPS) dari DDoS, dibuat
 - Berdiri di depan web server GTPS: membatasi request dan koneksi per IP, menutup koneksi yang sengaja dibuat lambat, dan meneruskan login apa adanya.
 - Under Attack Mode: saat web diserang, browser pengunjung harus mengerjakan soal hitungan singkat dulu. Login game tidak terganggu.
 - Mengunci halaman tertentu dengan password, dan menolak program menurut User-Agent atau header Range-nya.
+- Berbagi daftar ban dan alamat pemain lama antar server lewat Redis atau Memcached, terenkripsi.
 - Memblokir alamat dengan `ban` dan `blacklist`, termasuk satu jaringan sekaligus, dan mengecualikan alamat dengan `whitelist`.
 - Menampilkan jumlah pemain, paket per detik, bandwidth, dan alasan paket dibuang.
 - Mencatat kapan serangan dimulai, kapan selesai, dan setinggi apa puncaknya.
@@ -27,7 +28,7 @@ Pertama kali dijalankan, GTPS-GUARD memakai mode `monitor`: semuanya dihitung, t
 | 2 | Filter paket game (UDP), ban, aturan firewall | selesai |
 | 3 | Reverse proxy untuk web dan login, rate limit, anti-slowloris | selesai |
 | 4 | Under Attack Mode, filter User-Agent dan Range, halaman berpassword | selesai |
-| 5 | Redis, Memcached, enkripsi, kompresi | belum |
+| 5 | Redis, Memcached, enkripsi, kompresi | selesai |
 | 6 | Windows Service, notifikasi Discord, installer | belum |
 
 ## Membuat file .exe
@@ -141,7 +142,7 @@ Di jendela console bawaan Windows Server, teks tidak bisa disorot dengan mouse. 
 - Kalau proxy web dan GTPS-GUARD mati, web dan login ikut mati sampai dinyalakan lagi. Menyala otomatis baru ada di tahap 6.
 - Penyerang bisa memakai alamat palsu yang mengulang permintaan masuk persis seperti game. Kalau jumlahnya lebih banyak dari slot yang kosong, sebagian besar pemain dari alamat baru gagal masuk selama serangan itu, dengan atau tanpa GTPS-GUARD. Pemain yang sedang main dan alamat yang sudah pernah main tetap aman. Dalam simulasi 11 pola serangan pada server 128 slot, minimal 19 dari 20 pemain lama selalu berhasil masuk.
 - Seperdelapan slot terakhir disimpan untuk pemain lama selama serangan. Jadi kalau server Anda hampir penuh, pemain baru bisa lebih sulit masuk daripada tanpa GTPS-GUARD.
-- Alamat pemain lama hanya diingat selama GTPS-GUARD menyala, dan dilupakan setelah 7 hari tidak main.
+- Tanpa Redis atau Memcached, alamat pemain lama hanya diingat selama GTPS-GUARD menyala. Alamat itu juga dilupakan setelah 7 hari tidak main.
 - Driver WinDivert mungkin ditolak di VPS yang mengaktifkan Secure Boot. `selftest` akan memberi tahu. Dalam keadaan itu, isi `udpFilter.enabled` dengan `false`; yang tersisa hanya `ban` dan `blacklist`.
 - Filter, aturan firewall, dan `.exe`-nya diuji otomatis di Windows Server 2022 milik GitHub, memakai server game tiruan. Belum pernah dicoba dengan server GTPS dan pemain sungguhan, dan belum pernah di Windows Server 2019.
 

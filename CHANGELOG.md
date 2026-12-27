@@ -6,6 +6,8 @@ Format file ini mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.
 
 ### Ditambahkan
 
+- Penyimpanan bersama lewat Redis atau Memcached untuk daftar ban dan alamat pemain lama, dengan memori sendiri sebagai cadangan.
+- Enkripsi AES-256-GCM untuk data di penyimpanan itu, dan pilihan kompresi LZW, Brotli, Zstd, Zlib, GZip, atau Snappy.
 - Under Attack Mode: halaman tunggu dengan puzzle proof-of-work, menyala sendiri saat web diserang atau lewat perintah `attack`.
 - Log puzzle satu baris per kejadian yang bisa dibaca Fail2Ban.
 - Whitelist dan blacklist User-Agent, dan aturan header `Range` per alamat.

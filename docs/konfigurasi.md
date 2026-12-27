@@ -268,7 +268,48 @@ Lama ban untuk alamat yang sama: pertama 10 menit, kedua 1 jam, ketiga dan seter
 
 Ban otomatis dari proxy web hanya menutup web. Orang yang sedang main dari alamat yang sama tidak terputus.
 
-Ban hilang kalau GTPS-GUARD dimatikan. Untuk blokir permanen, pakai `access.blacklist`.
+Ban hilang kalau GTPS-GUARD dimatikan, kecuali Anda memakai Redis atau Memcached (lihat [storage](#storage)). Untuk blokir permanen, pakai `access.blacklist`.
+
+## storage
+
+| Pengaturan | Bawaan | Nilai yang boleh |
+|---|---|---|
+| `type` | `"memory"` | `"memory"`, `"redis"`, `"memcached"` |
+| `server` | `"127.0.0.1:6379"` | nama atau IP server, titik dua, lalu port |
+| `tls` | `false` | `true`, `false` |
+| `user` | `""` | nama pengguna, kalau servernya memakai itu |
+| `database` | `0` | 0 sampai 1000, hanya untuk Redis |
+| `prefix` | `"gtpsguard"` | 1 sampai 40 huruf, angka, titik, garis, atau garis bawah |
+| `compression` | `"none"` | `"none"`, `"lzw"`, `"brotli"`, `"zstd"`, `"zlib"`, `"gzip"`, `"snappy"` |
+| `syncSeconds` | `15` | 5 sampai 3600 |
+
+Yang disimpan adalah daftar ban dan alamat pemain lama. Dengan `memory`, keduanya hilang saat GTPS-GUARD dimatikan. Dengan `redis` atau `memcached`, keduanya bertahan, dan beberapa server GTPS bisa berbagi: alamat yang diban di satu server ikut diban di server lain dalam `syncSeconds`.
+
+Semua keputusan tetap diambil dari memori. Penyimpanan hanya disamakan di latar belakang, jadi Redis yang lambat tidak memperlambat game. Kalau servernya mati, GTPS-GUARD memakai memorinya sendiri dan terus mencoba menyambung lagi.
+
+Port bawaan Memcached adalah 11211, jadi tulis `"server": "127.0.0.1:11211"`.
+
+### Password dan kunci
+
+Password tidak ditulis di file ini:
+
+```powershell
+.\GTPS-GUARD.exe --secret storage-password
+```
+
+Isi data dienkripsi dengan AES-256-GCM sebelum dikirim, dan nama kuncinya disamarkan. Orang yang bisa membuka server Redis Anda tidak bisa membaca alamat IP di dalamnya. Kuncinya dibuat acak saat pertama kali dipakai.
+
+Supaya beberapa server bisa berbagi, kuncinya harus sama. Jalankan ini di setiap server dan ketik kalimat yang sama, minimal 12 huruf:
+
+```powershell
+.\GTPS-GUARD.exe --secret storage-key
+```
+
+Kalau server Redis-nya di komputer lain, nyalakan `tls`. Tanpa TLS, password dikirim terbuka. Sertifikat buatan sendiri hanya diterima untuk server di komputer yang sama. Password Memcached memakai pilihan `-Y` di memcached 1.5.15 atau lebih baru.
+
+### Kompresi
+
+Datanya kecil, jadi `none` sudah cukup untuk kebanyakan server. Kalau ingin mengecilkannya, `zstd` atau `brotli` paling hemat, dan `snappy` paling ringan. Pilihan ini boleh diganti kapan saja; data lama tetap terbaca.
 
 ## monitor
 
@@ -350,3 +391,5 @@ Setiap password juga bisa diberikan lewat environment variable, dan nilainya dip
 | Nama untuk `--secret` | Environment variable | Isinya |
 |---|---|---|
 | `cert-password` | `GTPSGUARD_CERT_PASSWORD` | password file `.pfx` di `web.certificates` |
+| `storage-password` | `GTPSGUARD_STORAGE_PASSWORD` | password Redis atau Memcached |
+| `storage-key` | `GTPSGUARD_STORAGE_KEY` | kalimat rahasia yang sama di semua server yang berbagi |
