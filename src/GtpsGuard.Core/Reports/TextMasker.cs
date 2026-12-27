@@ -9,9 +9,17 @@ public sealed partial class TextMasker(IEnumerable<(string Text, string Replacem
 {
     private const string Removed = "[dihapus]";
 
+    // ada di hampir semua server, jadi bukan petunjuk siapa pemiliknya
+    private static readonly string[] CommonNames = ["Administrator", "SYSTEM"];
+
     private readonly Dictionary<ClientAddress, string> _names = [];
-    private readonly (string Text, string Replacement)[] _privateWords =
-        [.. privateWords.Where(word => word.Text.Trim().Length >= 3).OrderByDescending(word => word.Text.Length)];
+    private readonly (Regex Word, string Replacement)[] _privateWords =
+    [
+        .. privateWords
+            .Where(word => word.Text.Trim().Length >= 3 && !CommonNames.Contains(word.Text, StringComparer.OrdinalIgnoreCase))
+            .OrderByDescending(word => word.Text.Length)
+            .Select(word => (WholeWord(word.Text), word.Replacement))
+    ];
 
     public string Clean(string text)
     {
@@ -23,9 +31,12 @@ public sealed partial class TextMasker(IEnumerable<(string Text, string Replacem
         text = MaybeIPv6().Replace(text, Mask);
         text = MaybeIPv4().Replace(text, Mask);
         foreach (var (word, replacement) in _privateWords)
-            text = text.Replace(word, replacement, StringComparison.OrdinalIgnoreCase);
+            text = word.Replace(text, _ => replacement);
         return text;
     }
+
+    private static Regex WholeWord(string text) => new(
+        $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(text)}(?![\p{{L}}\p{{N}}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private string Mask(Match match)
     {

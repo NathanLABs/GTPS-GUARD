@@ -49,6 +49,18 @@ public class TextMaskerTests
         Assert.DoesNotContain(secret, _masker.Clean(text));
     }
 
+    [Theory]
+    [InlineData("LULUS      Administrator: GTPS-GUARD jalan sebagai Administrator")]
+    [InlineData("System.IO.IOException: at System.IO.File.Open")]
+    [InlineData("Tool untuk Growtopia Private Server")]
+    public void Common_account_names_and_parts_of_words_are_left_alone(string text)
+    {
+        var masker = new TextMasker([("Administrator", "[pengguna]"), ("SYSTEM", "[pengguna]"), ("Pri", "[nama-server]")]);
+
+        Assert.Equal(text, masker.Clean(text));
+        Assert.Equal("di [nama-server], bukan yang lain", masker.Clean("di PRI, bukan yang lain"));
+    }
+
     [Fact]
     public void Path_after_the_user_folder_is_kept()
     {
