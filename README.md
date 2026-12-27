@@ -4,9 +4,9 @@
 
 Tool untuk membantu melindungi Growtopia Private Server (GTPS) dari DDoS, dibuat untuk Windows Server 2019/2022.
 
-> **Masih dalam pengembangan.** Versi ini sudah bisa menyaring paket game (UDP) dan membatasi permintaan web dan login. Bacalah bagian [Batasan](#batasan) sebelum memakainya di server sungguhan.
+> **Versi beta.** Semua bagiannya diuji otomatis di Windows Server 2022, tetapi belum pernah dipakai di server GTPS dengan pemain sungguhan. Bacalah bagian [Batasan](#batasan) dan mulai dari mode `monitor`.
 
-## Yang sudah bisa dilakukan
+## Yang bisa dilakukan
 
 - Membuang paket game yang bukan dari pemain, terlalu cepat, atau ukurannya tidak wajar.
 - Melindungi slot server dari permintaan masuk palsu, supaya pemain asli tetap bisa login.
@@ -16,54 +16,52 @@ Tool untuk membantu melindungi Growtopia Private Server (GTPS) dari DDoS, dibuat
 - Berbagi daftar ban dan alamat pemain lama antar server lewat Redis atau Memcached, terenkripsi.
 - Memblokir alamat dengan `ban` dan `blacklist`, termasuk satu jaringan sekaligus, dan mengecualikan alamat dengan `whitelist`.
 - Menampilkan jumlah pemain, paket per detik, bandwidth, dan alasan paket dibuang.
-- Mencatat kapan serangan dimulai, kapan selesai, dan setinggi apa puncaknya.
+- Mencatat kapan serangan dimulai, kapan selesai, dan setinggi apa puncaknya, dan mengabarkannya ke Discord.
 
 Pertama kali dijalankan, GTPS-GUARD memakai mode `monitor`: semuanya dihitung, tidak ada yang diblokir.
 
-## Rencana
+## Memasang
 
-| Tahap | Isi | Status |
-|---|---|---|
-| 1 | Config, log, mode monitor | selesai |
-| 2 | Filter paket game (UDP), ban, aturan firewall | selesai |
-| 3 | Reverse proxy untuk web dan login, rate limit, anti-slowloris | selesai |
-| 4 | Under Attack Mode, filter User-Agent dan Range, halaman berpassword | selesai |
-| 5 | Redis, Memcached, enkripsi, kompresi | selesai |
-| 6 | Windows Service, notifikasi Discord, installer | belum |
+Anda perlu Windows Server 2019 atau 2022 (64-bit) dan hak Administrator. .NET tidak perlu dipasang.
 
-## Membuat file .exe
+1. Unduh ZIP dari halaman [Releases](https://github.com/NathanLABs/GTPS-GUARD/releases), lalu ekstrak semua isinya ke satu folder. Kalau belum ada rilis, [buat sendiri](#membuat-dari-kode-sumber).
+2. Buka PowerShell sebagai Administrator di folder itu, lalu jalankan:
 
-Anda perlu [.NET SDK 10](https://dotnet.microsoft.com/download/dotnet/10.0) versi 10.0.405 atau lebih baru di komputer yang membuatnya. VPS tidak perlu memasang .NET.
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File install.ps1
+   ```
 
-```powershell
-git clone https://github.com/NathanLABs/GTPS-GUARD.git
-```
-
-```powershell
-cd GTPS-GUARD
-```
-
-```powershell
-powershell -ExecutionPolicy Bypass -File tools\ambil-windivert.ps1
-```
-
-```powershell
-dotnet publish src/GtpsGuard -p:PublishProfile=win-x64
-```
-
-Perintah ketiga mengunduh [WinDivert](https://github.com/basil00/WinDivert) 2.2.2, driver yang dipakai untuk membaca paket game. File yang hash-nya tidak cocok dengan rilis resmi ditolak.
-
-Beberapa antivirus menandai WinDivert sebagai berisiko, karena driver yang sama juga dipakai program lain untuk mengubah trafik jaringan. Kalau `WinDivert.dll` atau `WinDivert64.sys` hilang sendiri, periksa karantina antivirus Anda.
-
-## Memasang di VPS
-
-1. Salin semua isi folder `publish` ke satu folder di VPS, misalnya `C:\GTPS-GUARD`. Isinya `GTPS-GUARD.exe`, `WinDivert.dll`, `WinDivert64.sys`, dan lisensi WinDivert.
-2. Nyalakan server game Anda, lalu klik kanan `GTPS-GUARD.exe` dan pilih **Run as administrator**.
-3. Buka `config.json`. Isi `udpPorts` dengan port UDP server game Anda dan `slots` dengan jumlah koneksi maksimumnya. Simpan, lalu ketik `reload` di jendela GTPS-GUARD.
-4. Ketik `selftest`. Yang bertanda GAGAL harus dibereskan dulu, dan solusinya ikut ditampilkan. Baris "Server game" harus LULUS; kalau tidak, port-nya salah dan tidak ada yang disaring.
+3. Buka `C:\GTPS-GUARD\config.json`. Isi `udpPorts` dengan port UDP server game Anda dan `slots` dengan jumlah koneksi maksimumnya. Simpan.
+4. Buka jendela perintahnya dengan menjalankan `C:\GTPS-GUARD\GTPS-GUARD.exe` sebagai Administrator. Ketik `reload`, lalu `selftest`. Yang bertanda GAGAL harus dibereskan dulu, dan solusinya ikut ditampilkan. Baris "Server game" harus LULUS; kalau tidak, port-nya salah dan tidak ada yang disaring.
 5. Biarkan berjalan di mode `monitor` selama beberapa hari. Lihat `status` atau log: berapa paket yang "akan dibuang kalau protect menyala", dan apa alasannya. Di hari biasa angkanya harus kecil, tetapi jumlah paket yang terlihat tidak boleh nol.
 
-GTPS-GUARD belum bisa menyala sendiri. Biarkan jendelanya terbuka, tinggalkan Remote Desktop dengan **Disconnect** (bukan Sign out), dan jalankan lagi setelah VPS restart.
+`install.ps1` memeriksa hash semua file, menyalinnya ke `C:\GTPS-GUARD`, dan memasang GTPS-GUARD sebagai layanan Windows. Layanan ini menyala sendiri setelah server restart, dan dinyalakan lagi oleh Windows kalau mati mendadak. Untuk folder lain, tambahkan `-Folder "D:\GTPS-GUARD"`.
+
+Untuk mencoba tanpa memasang, klik kanan `GTPS-GUARD.exe` di folder hasil ekstrak dan pilih **Run as administrator**. GTPS-GUARD berhenti kalau jendelanya ditutup.
+
+Beberapa antivirus menandai [WinDivert](https://github.com/basil00/WinDivert) sebagai berisiko, karena driver yang sama juga dipakai program lain untuk mengubah trafik jaringan. Kalau `WinDivert.dll` atau `WinDivert64.sys` hilang sendiri, periksa karantina antivirus Anda.
+
+### Memeriksa file unduhan
+
+Di sebelah ZIP ada file `.sha256`. Hash di dalamnya harus sama dengan hasil perintah ini:
+
+```powershell
+Get-FileHash .\GTPS-GUARD-1.0.0-beta.1-win-x64.zip
+```
+
+### Memperbarui
+
+Ekstrak ZIP yang baru, lalu jalankan `install.ps1`-nya seperti saat memasang. Pengaturan Anda tidak diubah, dan salinannya disimpan di `C:\GTPS-GUARD\backup`. Selama beberapa detik game tidak disaring dan proxy web terputus.
+
+Untuk kembali ke versi lama, jalankan `install.ps1` dari ZIP yang lama.
+
+### Mencopot
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\GTPS-GUARD\uninstall.ps1
+```
+
+Layanan, driver, dan semua aturan firewall buatan GTPS-GUARD dihapus. Pengaturan dan log dibiarkan; tambahkan `-HapusData` untuk menghapusnya juga. Kalau tadinya memakai proxy web, kembalikan port web di `.exe` GTPS ke 80 atau 443. Setelah itu server Anda kembali seperti semula.
 
 ## Melindungi web dan login
 
@@ -81,7 +79,7 @@ Kalau ada masalah, ketik `panic`. Filter berhenti membuang paket, semua aturan f
 
 ## Perintah
 
-Ketik di jendela GTPS-GUARD, lalu tekan Enter.
+Jalankan `GTPS-GUARD.exe` sebagai Administrator, ketik perintahnya, lalu tekan Enter. Kalau GTPS-GUARD sudah jalan sebagai layanan, jendela itu tersambung ke sana, dan `exit` hanya menutup jendelanya.
 
 | Perintah | Kegunaan |
 |---|---|
@@ -97,10 +95,15 @@ Ketik di jendela GTPS-GUARD, lalu tekan Enter.
 | `whitelist`, `whitelist add <ip>`, `whitelist remove <ip>` | Alamat yang bebas dari ban, blacklist, dan batas per IP |
 | `selftest` | Memeriksa apakah server siap dilindungi |
 | `reload` | Membaca ulang `config.json` |
+| `report` | Membuat ZIP laporan untuk dikirim saat ada masalah |
 | `help` | Daftar perintah |
-| `exit` | Menghentikan GTPS-GUARD |
+| `exit` | Menghentikan GTPS-GUARD, atau menutup jendela kalau jalan sebagai layanan |
 
 Hati-hati dengan `ban` untuk alamat yang muncul di daftar "paling sering dibuang". Pengirim UDP bisa memalsukan alamat, jadi alamat itu bisa saja milik pemain Anda.
+
+Satu perintah juga bisa dikirim dari skrip, contohnya `GTPS-GUARD.exe --command mode protect`. Layanannya dihentikan dan dinyalakan dengan `Stop-Service GTPS-GUARD` dan `Start-Service GTPS-GUARD`.
+
+`report` menyamarkan alamat IP dan menghapus password, tetapi baca dulu isinya sebelum dikirim ke orang lain.
 
 Untuk memakai file pengaturan di lokasi lain, jalankan `GTPS-GUARD.exe --config D:\gtps\config.json`. Pilihan lain bisa dilihat dengan `GTPS-GUARD.exe --help`.
 
@@ -114,11 +117,9 @@ Setelah mengubah file itu, ketik `reload`. Kalau ada yang salah, pengaturan lama
 
 GTPS-GUARD hanya membuat aturan yang namanya diawali `GTPSGuard_`, dan hanya untuk port game dan web. Aturan yang memblokir hanya ada selama mode `protect`. Satu aturan izin, `GTPSGuard_Allow_Web`, dipasang selama proxy web menyala, dan tidak ikut dihapus `panic` supaya pemain tetap bisa login. Port Remote Desktop ditolak sejak config dibaca, jadi Anda tidak bisa terkunci dari VPS oleh tool ini.
 
-Aturan itu dihapus saat GTPS-GUARD berhenti. Kalau VPS mati mendadak, sisanya dihapus saat GTPS-GUARD dinyalakan lagi. Kalau GTPS-GUARD tidak akan dipakai lagi, tutup dulu programnya, lalu hapus sisanya dengan menjalankan perintah ini sebagai Administrator:
+Aturan itu dihapus saat GTPS-GUARD berhenti. Kalau VPS mati mendadak, sisanya dihapus saat GTPS-GUARD menyala lagi. `uninstall.ps1` juga menghapusnya. Kalau tidak memakai pemasang, tutup dulu programnya, lalu jalankan `GTPS-GUARD.exe --cleanup` sebagai Administrator.
 
-```powershell
-C:\GTPS-GUARD\GTPS-GUARD.exe --cleanup
-```
+Port game (UDP 17091) dan port web (TCP 80 dan 443) juga harus dibuka di firewall milik penyedia VPS. Untuk port game di Windows Firewall, aturan yang dulu Anda buat untuk server game tetap dipakai.
 
 ## Kalau filternya bermasalah
 
@@ -127,6 +128,7 @@ Trafik game harus tetap jalan walau GTPS-GUARD bermasalah:
 - Paket yang tidak bisa dipahami diloloskan.
 - Kalau driver gagal dibuka, trafik lewat tanpa disaring dan dicoba lagi berkala. `status` menampilkan alasannya.
 - Kalau filter macet lebih dari 1 detik, drivernya dilepas paksa supaya pemain bisa lanjut.
+- Kalau proxy web berhenti menerima koneksi, proxy dinyalakan ulang. Kalau seluruh programnya mati, Windows menyalakannya lagi dalam 5 detik.
 
 ## Log
 
@@ -139,12 +141,30 @@ Di jendela console bawaan Windows Server, teks tidak bisa disorot dengan mouse. 
 - Tool di dalam VPS tidak bisa menahan serangan yang sudah memenuhi jaringan VPS. Kalau jaringan Anda 1 Gbps dan serangannya 5 Gbps, paketnya sudah macet sebelum sampai ke Windows. Serangan sebesar itu harus ditahan penyedia VPS.
 - Proxy web membatasi per IP. Serangan dari ribuan IP yang masing-masing pelan masih bisa memenuhi antrean ke `.exe` GTPS. Alamat yang pernah main punya jalur sendiri, tetapi pemain baru bisa gagal login selama itu.
 - Under Attack Mode menahan robot sederhana. Penyerang yang menjalankan browser sungguhan atau menulis pemecah soalnya sendiri tetap bisa lewat, dan setelah itu hanya batas per IP yang menahannya. Banjir ke alamat login juga tidak bisa diberi puzzle, karena client Growtopia tidak bisa mengerjakannya.
-- Kalau proxy web dan GTPS-GUARD mati, web dan login ikut mati sampai dinyalakan lagi. Menyala otomatis baru ada di tahap 6.
+- Kalau proxy web dipakai, login lewat GTPS-GUARD. Selama GTPS-GUARD mati atau diperbarui, pemain tidak bisa login.
 - Penyerang bisa memakai alamat palsu yang mengulang permintaan masuk persis seperti game. Kalau jumlahnya lebih banyak dari slot yang kosong, sebagian besar pemain dari alamat baru gagal masuk selama serangan itu, dengan atau tanpa GTPS-GUARD. Pemain yang sedang main dan alamat yang sudah pernah main tetap aman. Dalam simulasi 11 pola serangan pada server 128 slot, minimal 19 dari 20 pemain lama selalu berhasil masuk.
 - Seperdelapan slot terakhir disimpan untuk pemain lama selama serangan. Jadi kalau server Anda hampir penuh, pemain baru bisa lebih sulit masuk daripada tanpa GTPS-GUARD.
 - Tanpa Redis atau Memcached, alamat pemain lama hanya diingat selama GTPS-GUARD menyala. Alamat itu juga dilupakan setelah 7 hari tidak main.
 - Driver WinDivert mungkin ditolak di VPS yang mengaktifkan Secure Boot. `selftest` akan memberi tahu. Dalam keadaan itu, isi `udpFilter.enabled` dengan `false`; yang tersisa hanya `ban` dan `blacklist`.
 - Filter, aturan firewall, dan `.exe`-nya diuji otomatis di Windows Server 2022 milik GitHub, memakai server game tiruan. Belum pernah dicoba dengan server GTPS dan pemain sungguhan, dan belum pernah di Windows Server 2019.
+
+## Membuat dari kode sumber
+
+Anda perlu [.NET SDK 10](https://dotnet.microsoft.com/download/dotnet/10.0) versi 10.0.405 atau lebih baru.
+
+```powershell
+git clone https://github.com/NathanLABs/GTPS-GUARD.git
+```
+
+```powershell
+cd GTPS-GUARD
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\buat-rilis.ps1
+```
+
+Hasilnya ZIP yang siap dipasang, di folder `artifacts`. Skrip itu juga mengunduh WinDivert 2.2.2 dan menolaknya kalau hash-nya tidak cocok dengan rilis resmi.
 
 ## Menjalankan tes
 
@@ -156,4 +176,4 @@ Tutup dulu GTPS-GUARD kalau sedang berjalan di komputer yang sama, karena sebagi
 
 ## Lisensi komponen
 
-Driver [WinDivert](https://reqrypt.org/windivert.html) buatan basil00 dipakai tanpa diubah, di bawah lisensi LGPLv3. Teks lisensinya ikut disalin sebagai `WinDivert-LICENSE.txt`.
+Driver [WinDivert](https://reqrypt.org/windivert.html) buatan basil00 dipakai tanpa diubah, di bawah lisensi LGPLv3. Teksnya ada di `WinDivert-LICENSE.txt` di dalam ZIP. Komponen lain dan lisensinya ada di [LISENSI-PIHAK-KETIGA.txt](LISENSI-PIHAK-KETIGA.txt).

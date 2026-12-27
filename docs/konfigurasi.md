@@ -311,6 +311,25 @@ Kalau server Redis-nya di komputer lain, nyalakan `tls`. Tanpa TLS, password dik
 
 Datanya kecil, jadi `none` sudah cukup untuk kebanyakan server. Kalau ingin mengecilkannya, `zstd` atau `brotli` paling hemat, dan `snappy` paling ringan. Pilihan ini boleh diganti kapan saja; data lama tetap terbaca.
 
+## discord
+
+| Pengaturan | Bawaan | Nilai yang boleh |
+|---|---|---|
+| `serverName` | `""` | nama server Anda, paling panjang 60 huruf |
+| `pauseMinutes` | `5` | 1 sampai 1440 |
+
+GTPS-GUARD mengirim pesan ke Discord saat serangan ke game atau web mulai dan selesai. Pesannya berisi besar serangan, lamanya, mode, dan jumlah pemain. Alamat IP tidak pernah dikirim.
+
+Buat webhook di Discord (Server Settings > Integrations > Webhooks), salin alamatnya, lalu simpan:
+
+```powershell
+.\GTPS-GUARD.exe --secret discord-webhook
+```
+
+Siapa pun yang tahu alamat itu bisa mengirim pesan ke kanal Anda. Karena itu alamatnya disimpan terenkripsi dan tidak pernah ditulis ke log. Untuk berhenti mengirim pesan, jalankan perintah yang sama dan kosongkan isinya.
+
+`pauseMinutes` adalah jeda antar pesan. Serangan yang hidup-mati berkali-kali dalam jeda itu hanya dikabarkan sekali.
+
 ## monitor
 
 | Pengaturan | Bawaan | Nilai yang boleh |
@@ -318,7 +337,7 @@ Datanya kecil, jadi `none` sudah cukup untuk kebanyakan server. Kalau ingin meng
 | `statusEverySeconds` | `10` | 0 sampai 3600 |
 | `summaryMinutes` | `5` | 1 sampai 1440 |
 
-`statusEverySeconds` mengatur jeda baris status di console. Isi `0` untuk mematikannya; angka di judul jendela tetap berjalan.
+`statusEverySeconds` mengatur jeda baris status di jendela GTPS-GUARD. Isi `0` untuk mematikannya; angka di judul jendela tetap berjalan. Pengaturan ini tidak dipakai kalau GTPS-GUARD jalan sebagai layanan.
 
 `summaryMinutes` mengatur jeda ringkasan trafik di log. Setiap ringkasan berisi rata-rata dan puncak selama jangka waktu itu.
 
@@ -392,4 +411,5 @@ Setiap password juga bisa diberikan lewat environment variable, dan nilainya dip
 |---|---|---|
 | `cert-password` | `GTPSGUARD_CERT_PASSWORD` | password file `.pfx` di `web.certificates` |
 | `storage-password` | `GTPSGUARD_STORAGE_PASSWORD` | password Redis atau Memcached |
+| `discord-webhook` | `GTPSGUARD_DISCORD_WEBHOOK` | alamat webhook Discord |
 | `storage-key` | `GTPSGUARD_STORAGE_KEY` | kalimat rahasia yang sama di semua server yang berbagi |

@@ -2,10 +2,16 @@
 
 Format file ini mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
 
-## [Belum dirilis]
+## [1.0.0-beta.1] - belum dirilis
 
 ### Ditambahkan
 
+- Layanan Windows yang menyala sendiri setelah restart dan dinyalakan lagi kalau mati mendadak.
+- `install.ps1` untuk memasang dan memperbarui, lengkap dengan cadangan pengaturan, dan `uninstall.ps1` untuk mencopot.
+- Jendela perintah yang tersambung ke layanan, dan `--command` untuk mengirim perintah dari skrip.
+- Kabar ke Discord saat serangan mulai dan selesai.
+- Perintah `report` yang membuat ZIP laporan dengan alamat IP disamarkan dan password dihapus.
+- Daftar lisensi semua komponen dan hash SHA-256 untuk setiap file.
 - Penyimpanan bersama lewat Redis atau Memcached untuk daftar ban dan alamat pemain lama, dengan memori sendiri sebagai cadangan.
 - Enkripsi AES-256-GCM untuk data di penyimpanan itu, dan pilihan kompresi LZW, Brotli, Zstd, Zlib, GZip, atau Snappy.
 - Under Attack Mode: halaman tunggu dengan puzzle proof-of-work, menyala sendiri saat web diserang atau lewat perintah `attack`.

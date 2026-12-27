@@ -44,7 +44,7 @@ Permintaan dari luar masuk ke GTPS-GUARD, dan GTPS-GUARD meneruskannya ke `.exe`
 
 Beberapa hal yang perlu diperhatikan:
 
-- Jalankan GTPS-GUARD dan `.exe` GTPS dengan akun Windows yang sama. Kalau akunnya berbeda, jalankan GTPS-GUARD lebih dulu.
+- GTPS-GUARD harus jalan lebih dulu daripada `.exe` GTPS. Kalau dipasang sebagai layanan, itu terjadi sendiri setelah server restart. Setelah GTPS-GUARD dimatikan atau diperbarui, jalankan ulang juga `.exe` GTPS.
 - Kalau IP server Anda berubah, `listenAddress` harus ikut diganti.
 - Alamat lain di server itu, misalnya IPv6, tetap langsung masuk ke `.exe`. Matikan IPv6 atau tutup lewat firewall kalau servernya punya.
 - Kalau `ipconfig` hanya menampilkan alamat seperti `10.x.x.x`, itu yang ditulis. Beberapa penyedia VPS menerjemahkan IP publik ke alamat dalam seperti itu.
@@ -189,4 +189,4 @@ Baris terakhir berlaku di kedua mode, karena koneksi seperti itu tidak pernah me
 1. Isi `web.enabled` dengan `false`, lalu ketik `reload`. Port 80 dan 443 langsung dilepas.
 2. Kembalikan port web di `.exe` GTPS seperti sebelumnya, lalu jalankan ulang.
 
-Kalau keadaannya darurat, tutup saja GTPS-GUARD dan jalankan `.exe` GTPS dengan port lamanya.
+Kalau keadaannya darurat, hentikan saja GTPS-GUARD dengan `Stop-Service GTPS-GUARD` dan jalankan `.exe` GTPS dengan port lamanya.
