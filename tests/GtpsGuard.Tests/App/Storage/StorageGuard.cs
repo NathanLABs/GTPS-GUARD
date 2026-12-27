@@ -25,13 +25,15 @@ internal sealed class StorageGuard : IAsyncDisposable
         };
         if (kind == StorageKind.Redis)
             Settings = Settings with { User = "" };
-        var secrets = new SecretStore(_folder.PathOf("config.secrets.json"));
-        secrets.Write(SecretStore.StorageKey, Key);
+        Secrets = new SecretStore(_folder.PathOf("config.secrets.json"));
+        Secrets.Write(SecretStore.StorageKey, Key);
         if (password is not null)
-            secrets.Write(SecretStore.StoragePassword, password);
+            Secrets.Write(SecretStore.StoragePassword, password);
         Bans = new BanList(() => _config.Ban, TimeProvider.System);
-        Service = new StorageService(Bans, new UdpFilterHost(TimeProvider.System), secrets, () => _config, TimeProvider.System, Logger);
+        Service = new StorageService(Bans, new UdpFilterHost(TimeProvider.System), Secrets, () => _config, TimeProvider.System, Logger);
     }
+
+    public SecretStore Secrets { get; }
 
     public BanList Bans { get; }
 

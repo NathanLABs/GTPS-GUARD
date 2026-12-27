@@ -35,7 +35,7 @@ internal sealed class StorageService(
         var server = $"{settings.Type.ToString().ToLowerInvariant()} di {settings.Address}";
         try
         {
-            await using var store = Open(settings);
+            await using var store = Open(settings, ReadSecrets().Password);
             await store.Remote.WriteAsync(probe, value, TimeSpan.FromMinutes(1), CancellationToken.None);
             return (await store.Remote.ReadAsync([probe], CancellationToken.None))[0] is { } back && back.AsSpan().SequenceEqual(value)
                 ? [new CheckResult(name, CheckOutcome.Passed, $"{server} bisa ditulis dan dibaca")]
@@ -69,14 +69,17 @@ internal sealed class StorageService(
     private async Task KeepInSyncAsync(StorageConfig settings, CancellationToken stopping)
     {
         Volatile.Write(ref _status, new StorageStatus(settings.Type, settings.Address));
-        await using var store = Open(settings);
         var memory = new SharedMemory(bans, game.Flows, new SharedCodec(ReadKey(), settings.Prefix, settings.Compression));
-        while (!stopping.IsCancellationRequested && readConfig().Storage == settings)
+        var used = ReadSecrets();
+        await using var store = Open(settings, used.Password);
+        bool IsCurrent() => !stopping.IsCancellationRequested && readConfig().Storage == settings;
+
+        // password atau kunci yang baru disimpan langsung dipakai, gak usah restart
+        while (IsCurrent() && ReadSecrets() == used)
         {
             await TrySyncAsync(memory, store.Remote, stopping);
             var startedAt = _time.GetTimestamp();
-            while (_time.GetElapsedTime(startedAt) < TimeSpan.FromSeconds(settings.SyncSeconds)
-                && !stopping.IsCancellationRequested && readConfig().Storage == settings)
+            while (_time.GetElapsedTime(startedAt) < TimeSpan.FromSeconds(settings.SyncSeconds) && IsCurrent())
                 await PauseAsync(CheckEvery, stopping);
         }
 
@@ -124,13 +127,12 @@ internal sealed class StorageService(
         : secrets.ReadOrCreateKey(SecretStore.StorageKey, error => logger.LogWarning(
             "Kunci penyimpanan tidak bisa disimpan: {Reason}. Data lama tidak akan terbaca lagi setelah restart", Wording.Reason(error)));
 
-    private OpenStore Open(StorageConfig settings)
-    {
-        var password = secrets.Read(SecretStore.StoragePassword);
-        return new OpenStore(settings.Type == StorageKind.Redis
-            ? new RedisStore(settings, password)
-            : new MemcachedStore(settings, password, _time));
-    }
+    private (string? Password, string? Key) ReadSecrets() =>
+        (secrets.Read(SecretStore.StoragePassword), secrets.Read(SecretStore.StorageKey));
+
+    private OpenStore Open(StorageConfig settings, string? password) => new(settings.Type == StorageKind.Redis
+        ? new RedisStore(settings, password)
+        : new MemcachedStore(settings, password, _time));
 
     private async Task PauseAsync(TimeSpan duration, CancellationToken stopping) =>
         await Task.Delay(duration, _time, stopping).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
