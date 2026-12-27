@@ -63,6 +63,18 @@ public class UnderAttackTests
         Assert.Equal(200, (await client.ReadAsync()).Status);
     }
 
+    [Theory]
+    [InlineData("/player/../toko")]
+    [InlineData("/player/..%2ftoko")]
+    [InlineData("/player/%2e%2e/toko")]
+    [InlineData("/player/..%5ctoko")]
+    public async Task Page_that_pretends_to_be_a_login_address_still_gets_the_puzzle(string path)
+    {
+        await using var proxy = await StartAsync();
+
+        Assert.Equal(503, (await proxy.GetAsync(path, headers: Browser)).Status);
+    }
+
     [Fact]
     public async Task What_is_not_a_page_gets_a_short_refusal_instead_of_a_puzzle()
     {

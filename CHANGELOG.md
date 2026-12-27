@@ -6,6 +6,11 @@ Format file ini mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.
 
 ### Ditambahkan
 
+- Under Attack Mode: halaman tunggu dengan puzzle proof-of-work, menyala sendiri saat web diserang atau lewat perintah `attack`.
+- Log puzzle satu baris per kejadian yang bisa dibaca Fail2Ban.
+- Whitelist dan blacklist User-Agent, dan aturan header `Range` per alamat.
+- Halaman berpassword (`web.protectedAreas`) khusus HTTPS, dengan hash PBKDF2 dari `--password`.
+- Deteksi serangan ke web.
 - Proxy web di depan `.exe` GTPS untuk port 80 dan 443. Isi login tidak diubah, dan IP asli diteruskan lewat `X-Forwarded-For`.
 - Batas request, koneksi baru, dan koneksi bersamaan per IP, dengan jatah terpisah untuk login, file game, dan halaman lain.
 - Penahan slowloris: batas waktu header, koneksi diam, kecepatan minimum, dan ukuran request.

@@ -177,11 +177,12 @@ Cloudflare hanya meneruskan web. Paket game tetap langsung ke IP server Anda.
 | Alamat diban atau di `blacklist` | dihitung | koneksinya langsung ditutup |
 | Terlalu banyak request dari satu IP | dihitung | dijawab 429, minta coba lagi 5 detik kemudian |
 | Terlalu banyak koneksi dari satu IP | dihitung | koneksinya ditutup |
+| Web sedang diserang | dicatat | pengunjung browser mengerjakan puzzle dulu, login game tidak |
 | Terus melanggar | dihitung | diban dari web, tetapi yang sedang main tidak terputus |
 | `.exe` GTPS kewalahan | diteruskan semua | antre, dan pemain lama didahulukan |
 | Header atau isi dikirim terlalu lambat, atau terlalu besar | ditolak | ditolak |
 
-Baris terakhir berlaku di kedua mode, karena koneksi seperti itu tidak pernah menjadi permintaan yang utuh.
+Baris terakhir berlaku di kedua mode, karena koneksi seperti itu tidak pernah menjadi permintaan yang utuh. Halaman berpassword (`protectedAreas`) juga tetap terkunci di kedua mode.
 
 ## Kembali ke semula
 

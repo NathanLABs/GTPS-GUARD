@@ -1,6 +1,7 @@
 using GtpsGuard.Configuration;
 using GtpsGuard.Protection;
 using GtpsGuard.Tests.Support;
+using GtpsGuard.Web;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 
@@ -272,6 +273,11 @@ public sealed class ModeControllerTests : IDisposable
         _modes.Confirm();
 
         _config = _config with { Web = _config.Web with { Limits = new WebLimitsConfig { LoginsPerSecondPerIp = 1 } } };
+        _modes.CheckLimits();
+        Assert.NotNull(_modes.ConfirmTimeLeft);
+        _modes.Confirm();
+
+        _config = _config with { Web = _config.Web with { LoginPaths = new PathList(["/masuk"]) } };
         _modes.CheckLimits();
         Assert.NotNull(_modes.ConfirmTimeLeft);
     }

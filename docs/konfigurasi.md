@@ -109,6 +109,90 @@ Ini penahan slowloris, yaitu serangan yang membuka banyak koneksi lalu mengirim 
 
 `upstreamSeconds` adalah lamanya menunggu jawaban dari `.exe` GTPS.
 
+### web.underAttack
+
+| Pengaturan | Bawaan | Nilai yang boleh |
+|---|---|---|
+| `mode` | `"auto"` | `"auto"`, `"on"`, `"off"` |
+| `difficulty` | `18` | 10 sampai 24 |
+| `passMinutes` | `60` | 5 sampai 1440 |
+| `logSolved` | `true` | `true`, `false` |
+| `logFailed` | `true` | `true`, `false` |
+
+Selama Under Attack Mode menyala, orang yang membuka halaman web melihat halaman tunggu dulu. Browsernya mengerjakan soal hitungan, lalu halaman aslinya terbuka sendiri. Robot sederhana yang tidak bisa menjalankan JavaScript berhenti di situ.
+
+Client Growtopia juga tidak bisa menjalankan JavaScript, jadi `loginPaths` dan `assetPaths` tidak pernah diberi soal. Batas per IP tetap berlaku di sana. Kalau server Anda memakai alamat login lain, tambahkan ke `loginPaths` sebelum menyalakan `protect`.
+
+`"auto"` menyalakannya saat web diserang (lihat [attackDetection.web](#attackdetectionweb)) dan mematikannya setelah tenang. Perintah `attack on`, `attack off`, dan `attack auto` mengganti pilihan ini tanpa menyentuh file, dan berlaku sampai `mode` di file diubah. Mode ini hanya bekerja selama `protect`.
+
+`difficulty` naik satu berarti soalnya dua kali lebih lama. Dengan `18`, PC biasa selesai dalam sekejap dan HP murah sekitar 1 sampai 2 detik.
+
+Setelah berhasil, pengunjung bebas selama `passMinutes`. Tanda lulusnya berupa cookie yang terikat ke alamat IP dan browsernya, jadi tidak bisa dipakai orang lain.
+
+Hasilnya ditulis ke file `puzzle-<tanggal>.log` di folder log, satu baris per kejadian:
+
+```
+2026-12-27 09:06:56 puzzle berhasil ip=203.0.113.7 path=/toko
+2026-12-27 09:07:02 puzzle gagal ip=203.0.113.8 alasan=tidak-dijawab path=/
+```
+
+`alasan` berisi `salah`, `kedaluwarsa`, `bukan-miliknya` (jawaban milik alamat atau browser lain), `ngawur`, atau `tidak-dijawab` (minta soal lebih dari 10 kali semenit tanpa pernah menjawab). Untuk Fail2Ban atau alat sejenis, pakai pola ini:
+
+```
+^\S+ \S+ puzzle gagal ip=<HOST>\s
+```
+
+GTPS-GUARD sendiri sudah mem-ban alamat yang terus begitu, lewat `refusedPerMinuteToBan`. Saat dibanjiri, paling banyak 200 baris ditulis per detik.
+
+### web.userAgents
+
+| Pengaturan | Bawaan | Isi |
+|---|---|---|
+| `whitelist` | `[]` | program yang bebas dari puzzle dan dari `blacklist` |
+| `blacklist` | `[]` | program yang selalu ditolak, termasuk di alamat login |
+
+Isinya potongan nama, dan cocok kalau ada di bagian mana pun dari User-Agent. Huruf besar dan kecil dianggap sama. Tulis `"(kosong)"` untuk program yang tidak mengirim User-Agent.
+
+User-Agent mudah dipalsukan. Karena itu `whitelist` tidak membebaskan siapa pun dari batas per IP, dan penyerang yang tahu isinya bisa melewati puzzle. Isi hanya kalau memang perlu, misalnya untuk alat pemantau milik Anda.
+
+### web.range
+
+| Pengaturan | Bawaan | Nilai yang boleh |
+|---|---|---|
+| `default` | `"limit"` | `"allow"`, `"limit"`, `"block"` |
+| `paths` | `{}` | aturan untuk alamat tertentu, contoh `{ "/cache/": "allow" }` |
+
+Header `Range` dipakai untuk mengunduh sebagian file. Meminta puluhan potongan sekaligus adalah cara lama untuk membuat server kewalahan.
+
+- `allow` meneruskan semuanya.
+- `limit` meneruskan permintaan satu potongan dan menolak yang meminta beberapa sekaligus.
+- `block` menolak semua permintaan yang memakai `Range`.
+
+Kalau beberapa aturan di `paths` cocok, yang dipakai adalah alamat yang paling panjang.
+
+### web.protectedAreas
+
+Halaman yang hanya bisa dibuka dengan nama dan password, misalnya halaman admin:
+
+```json
+"protectedAreas": [
+  { "path": "/admin/", "users": { "budi": "pbkdf2-sha256$600000$..." } }
+]
+```
+
+Password tidak ditulis langsung. Jalankan perintah ini, ketik password-nya, lalu tempel hasilnya:
+
+```powershell
+.\GTPS-GUARD.exe --password
+```
+
+- Halamannya hanya bisa dibuka lewat HTTPS. Lewat HTTP permintaannya ditolak tanpa menanyakan password.
+- Setelah lima kali salah, satu alamat hanya boleh mencoba sekali tiap 3 menit.
+- Password ini tidak diteruskan ke `.exe` GTPS.
+- Kuncinya tetap berlaku di mode `monitor` dan setelah `panic`.
+
+Kunci ini hanya menjaga pintu lewat GTPS-GUARD. Pastikan port asli `.exe` GTPS tidak bisa dibuka dari internet, seperti dijelaskan di [web.md](web.md).
+
 ### Kenapa request web ditolak
 
 | Tulisan | Artinya |
@@ -118,6 +202,9 @@ Ini penahan slowloris, yaitu serangan yang membuka banyak koneksi lalu mengirim 
 | koneksi baru terlalu cepat | melewati `newConnectionsPerSecondPerIp` |
 | koneksi dari satu IP kebanyakan | mencapai `connectionsPerIp`, atau jatahnya mengecil karena tempat hampir habis |
 | koneksi web penuh | mencapai `connections` |
+| User-Agent diblokir | ada di `web.userAgents.blacklist` |
+| header Range ditolak | tidak sesuai aturan `web.range` |
+| belum mengerjakan puzzle | Under Attack Mode menyala dan pengunjung ini belum lulus |
 | web server game penuh | antrean ke `.exe` GTPS penuh atau terlalu lama |
 
 ## udpFilter
@@ -207,6 +294,16 @@ Serangan dianggap mulai kalau paket UDP masuk melebihi `packetsPerSecond` selama
 Angka bawaan 20000 hanya titik awal. Biarkan GTPS-GUARD berjalan beberapa hari, cari nilai puncak tertinggi di ringkasan log saat server sedang ramai, lalu isi `packetsPerSecond` sekitar tiga kali lipatnya. Terlalu rendah membuat jam ramai terbaca sebagai serangan. Terlalu tinggi membuat serangan kecil tidak tercatat.
 
 Yang dihitung adalah semua paket UDP yang masuk ke server, termasuk yang menuju port tertutup dan yang dibuang filter GTPS-GUARD. Paket yang sudah dibuang Windows Firewall mungkin tidak ikut terhitung.
+
+## attackDetection.web
+
+| Pengaturan | Bawaan | Nilai yang boleh |
+|---|---|---|
+| `requestsPerSecond` | `200` | 10 sampai 1000000 |
+| `startAfterSeconds` | `5` | 1 sampai 300 |
+| `stopAfterSeconds` | `120` | 5 sampai 3600 |
+
+Cara kerjanya sama dengan yang di atas, tetapi untuk web. Yang dihitung adalah request halaman dan login serta koneksi yang ditolak, dari semua pengunjung. Unduhan file game tidak dihitung, karena jumlahnya wajar melonjak setelah ada pembaruan. Serangan UDP tidak menyalakan Under Attack Mode.
 
 ## logging
 

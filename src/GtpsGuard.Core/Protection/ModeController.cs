@@ -162,7 +162,8 @@ public sealed class ModeController
         var web = config.Web;
         return DescribeGameLimits(config, filter) + (web.Enabled
             ? $"; web {string.Join(',', web.Ports)} ke {web.Upstream}, per ip {web.Limits.RequestsPerSecondPerIp} request, "
-                + $"{web.Limits.LoginsPerSecondPerIp} login, {web.Limits.AssetsPerSecondPerIp} aset, {web.Limits.ConnectionsPerIp} koneksi"
+                + $"{web.Limits.LoginsPerSecondPerIp} login, {web.Limits.AssetsPerSecondPerIp} aset, {web.Limits.ConnectionsPerIp} koneksi; "
+                + $"alamat login {string.Join(' ', web.LoginPaths.Paths)}; program diblokir {string.Join(' ', web.BlockedUserAgents.Parts)}"
             : "");
     }
 

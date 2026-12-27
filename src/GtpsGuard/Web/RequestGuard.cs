@@ -216,7 +216,8 @@ internal sealed class RequestGuard(WebProxyParts parts, RequestForwarder forward
 
     private sealed record Visit(HttpContext Context, WebConfig Web, ClientAddress Address, Visitor Visitor, bool IsSecure)
     {
-        public RequestKind Kind => Context.Request.Path.Value is not { } path ? RequestKind.Page
+        // /player/..%2ftoko itu bukan alamat login, cuma nyamar
+        public RequestKind Kind => Context.Request.Path.Value is not { } path || path.AsSpan().ContainsAny('%', '\\') ? RequestKind.Page
             : Web.LoginPaths.Contains(path) ? RequestKind.Login
             : Web.AssetPaths.Contains(path) ? RequestKind.Asset
             : RequestKind.Page;

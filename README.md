@@ -11,6 +11,8 @@ Tool untuk membantu melindungi Growtopia Private Server (GTPS) dari DDoS, dibuat
 - Membuang paket game yang bukan dari pemain, terlalu cepat, atau ukurannya tidak wajar.
 - Melindungi slot server dari permintaan masuk palsu, supaya pemain asli tetap bisa login.
 - Berdiri di depan web server GTPS: membatasi request dan koneksi per IP, menutup koneksi yang sengaja dibuat lambat, dan meneruskan login apa adanya.
+- Under Attack Mode: saat web diserang, browser pengunjung harus mengerjakan soal hitungan singkat dulu. Login game tidak terganggu.
+- Mengunci halaman tertentu dengan password, dan menolak program menurut User-Agent atau header Range-nya.
 - Memblokir alamat dengan `ban` dan `blacklist`, termasuk satu jaringan sekaligus, dan mengecualikan alamat dengan `whitelist`.
 - Menampilkan jumlah pemain, paket per detik, bandwidth, dan alasan paket dibuang.
 - Mencatat kapan serangan dimulai, kapan selesai, dan setinggi apa puncaknya.
@@ -24,7 +26,7 @@ Pertama kali dijalankan, GTPS-GUARD memakai mode `monitor`: semuanya dihitung, t
 | 1 | Config, log, mode monitor | selesai |
 | 2 | Filter paket game (UDP), ban, aturan firewall | selesai |
 | 3 | Reverse proxy untuk web dan login, rate limit, anti-slowloris | selesai |
-| 4 | Under Attack Mode, filter User-Agent dan Range, halaman berpassword | belum |
+| 4 | Under Attack Mode, filter User-Agent dan Range, halaman berpassword | selesai |
 | 5 | Redis, Memcached, enkripsi, kompresi | belum |
 | 6 | Windows Service, notifikasi Discord, installer | belum |
 
@@ -86,6 +88,7 @@ Ketik di jendela GTPS-GUARD, lalu tekan Enter.
 | `mode`, `mode monitor`, `mode protect` | Melihat atau mengganti mode |
 | `confirm` | Menyetujui mode `protect` setelah dicoba |
 | `panic` | Mematikan semua pemblokiran sekarang juga |
+| `attack`, `attack on`, `attack off`, `attack auto` | Melihat atau mengatur Under Attack Mode |
 | `ban 203.0.113.7` | Memblokir alamat 10 menit, lalu 1 jam, lalu 24 jam kalau diulang |
 | `ban 203.0.113.0/24 30` | Memblokir satu jaringan selama 30 menit |
 | `ban` | Daftar ban yang sedang berjalan |
@@ -134,6 +137,7 @@ Di jendela console bawaan Windows Server, teks tidak bisa disorot dengan mouse. 
 
 - Tool di dalam VPS tidak bisa menahan serangan yang sudah memenuhi jaringan VPS. Kalau jaringan Anda 1 Gbps dan serangannya 5 Gbps, paketnya sudah macet sebelum sampai ke Windows. Serangan sebesar itu harus ditahan penyedia VPS.
 - Proxy web membatasi per IP. Serangan dari ribuan IP yang masing-masing pelan masih bisa memenuhi antrean ke `.exe` GTPS. Alamat yang pernah main punya jalur sendiri, tetapi pemain baru bisa gagal login selama itu.
+- Under Attack Mode menahan robot sederhana. Penyerang yang menjalankan browser sungguhan atau menulis pemecah soalnya sendiri tetap bisa lewat, dan setelah itu hanya batas per IP yang menahannya. Banjir ke alamat login juga tidak bisa diberi puzzle, karena client Growtopia tidak bisa mengerjakannya.
 - Kalau proxy web dan GTPS-GUARD mati, web dan login ikut mati sampai dinyalakan lagi. Menyala otomatis baru ada di tahap 6.
 - Penyerang bisa memakai alamat palsu yang mengulang permintaan masuk persis seperti game. Kalau jumlahnya lebih banyak dari slot yang kosong, sebagian besar pemain dari alamat baru gagal masuk selama serangan itu, dengan atau tanpa GTPS-GUARD. Pemain yang sedang main dan alamat yang sudah pernah main tetap aman. Dalam simulasi 11 pola serangan pada server 128 slot, minimal 19 dari 20 pemain lama selalu berhasil masuk.
 - Seperdelapan slot terakhir disimpan untuk pemain lama selama serangan. Jadi kalau server Anda hampir penuh, pemain baru bisa lebih sulit masuk daripada tanpa GTPS-GUARD.
