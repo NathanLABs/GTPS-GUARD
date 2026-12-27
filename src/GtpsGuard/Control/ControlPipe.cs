@@ -13,7 +13,7 @@ internal static class ControlPipe
 
     private const int LargestMessage = 1024 * 1024;
 
-    public static NamedPipeServerStream Listen(string name, int mostClients, bool isFirst)
+    public static NamedPipeServerStream Listen(string name, bool isFirst)
     {
         var security = new PipeSecurity();
         List<IdentityReference> allowed =
@@ -32,7 +32,7 @@ internal static class ControlPipe
             new SecurityIdentifier(WellKnownSidType.NetworkSid, null), PipeAccessRights.FullControl, AccessControlType.Deny));
 
         return NamedPipeServerStreamAcl.Create(
-            name, PipeDirection.InOut, mostClients, PipeTransmissionMode.Byte,
+            name, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous | (isFirst ? PipeOptions.FirstPipeInstance : PipeOptions.None), 0, 0, security);
     }
 

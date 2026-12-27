@@ -69,10 +69,23 @@ public sealed class ControlServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Windows_that_close_right_away_do_not_disturb_the_others()
+    {
+        await using var open = await ConnectAsync();
+        for (var i = 0; i < 300; i++)
+            await (await ConnectAsync()).DisposeAsync();
+
+        await using var next = await ConnectAsync();
+        Assert.Equal("masih jalan", await AskAsync(next, "gema masih jalan"));
+        Assert.Equal("yang ini juga", await AskAsync(open, "gema yang ini juga"));
+        Assert.Empty(_logger.MessagesAt(LogLevel.Error));
+    }
+
+    [Fact]
     public async Task Nobody_else_can_take_the_name_while_it_is_in_use()
     {
         await using var pipe = await ConnectAsync();
-        Assert.ThrowsAny<Exception>(() => ControlPipe.Listen(_name, 4, isFirst: true).Dispose());
+        Assert.ThrowsAny<Exception>(() => ControlPipe.Listen(_name, isFirst: true).Dispose());
     }
 
     private Task<NamedPipeClientStream> ConnectAsync() => ControlPipe.ConnectAsync(_name, TimeSpan.FromSeconds(5), Cancelled);

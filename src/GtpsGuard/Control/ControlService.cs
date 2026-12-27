@@ -15,6 +15,7 @@ internal sealed class ControlService(
     private static readonly TimeSpan Goodbye = TimeSpan.FromSeconds(1);
 
     private readonly ConcurrentDictionary<Task, bool> _windows = new();
+    private bool _isFirst = true;
 
     protected override async Task RunAsync(CancellationToken stopping)
     {
@@ -32,15 +33,21 @@ internal sealed class ControlService(
 
     private async Task AcceptAsync(SemaphoreSlim seats, CancellationToken stopping)
     {
-        var isFirst = true;
         while (true)
         {
             await seats.WaitAsync(stopping);
-            var pipe = ControlPipe.Listen(pipeName, MostClients, isFirst);
-            isFirst = false;
+            var pipe = ControlPipe.Listen(pipeName, _isFirst);
+            _isFirst = false;
             try
             {
                 await pipe.WaitForConnectionAsync(stopping);
+            }
+            catch (IOException)
+            {
+                // jendelanya keburu ditutup, yang lain jangan ikut kena
+                await pipe.DisposeAsync();
+                seats.Release();
+                continue;
             }
             catch
             {
