@@ -66,7 +66,7 @@ public class FirewallSyncTests
         Assert.False(_sync.Apply([Rule(1, "192.0.2.1"), Rule(2, "192.0.2.2")]));
 
         Assert.Equal(["GTPSGuard_Ban_UDP_02"], _firewall.Rules.Keys);
-        Assert.Contains("GTPSGuard_Ban_UDP_01", Assert.Single(_logger.MessagesAt(LogLevel.Error)));
+        Assert.Equal("Aturan firewall GTPSGuard_Ban_UDP_01 tidak bisa diubah", Assert.Single(_logger.MessagesAt(LogLevel.Error)));
 
         _firewall.Refuse = null;
         Assert.True(_sync.Apply([Rule(1, "192.0.2.1"), Rule(2, "192.0.2.2")]));

@@ -69,7 +69,7 @@ public sealed class FirewallSync(IFirewall firewall, ILogger logger)
             // dicoba lagi tiap beberapa detik, jadi yang sama cukup dicatat sekali
             var reason = Wording.Reason(error);
             if (_failures.GetValueOrDefault(name) != reason)
-                logger.LogError(error, "Aturan firewall {Rule} tidak bisa diubah: {Reason}", name, reason);
+                logger.LogError(error, "Aturan firewall {Rule} tidak bisa diubah", name);
 
             _failures[name] = reason;
             return false;
