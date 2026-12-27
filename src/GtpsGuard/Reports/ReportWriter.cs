@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -18,7 +19,7 @@ internal sealed class ReportWriter(ConfigStore config, ReportParts parts, TimePr
     {
         var folder = Path.Combine(Path.GetDirectoryName(config.FilePath)!, "laporan");
         Directory.CreateDirectory(folder);
-        var path = Path.Combine(folder, $"laporan-{time.GetLocalNow():yyyy-MM-dd-HHmmss}.zip");
+        var path = Path.Combine(folder, string.Create(CultureInfo.InvariantCulture, $"laporan-{time.GetLocalNow():yyyy-MM-dd-HHmmss}.zip"));
         var masker = new TextMasker(
         [
             .. parts.ReadPrivateWords(),
@@ -65,7 +66,7 @@ internal sealed class ReportWriter(ConfigStore config, ReportParts parts, TimePr
     private string DescribeEverything() => string.Join(Environment.NewLine,
     [
         $"GTPS-GUARD {AppVersion.Text}",
-        $"Dibuat {time.GetLocalNow():yyyy-MM-dd HH:mm:ss zzz}",
+        string.Create(CultureInfo.InvariantCulture, $"Dibuat {time.GetLocalNow():yyyy-MM-dd HH:mm:ss zzz}"),
         $"Windows: {RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture})",
         $".NET: {RuntimeInformation.FrameworkDescription}",
         $"Prosesor: {Environment.ProcessorCount} inti",

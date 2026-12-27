@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace GtpsGuard.Hosting;
@@ -25,7 +26,8 @@ internal sealed class ServiceFailureNote : IDisposable
 
         try
         {
-            File.WriteAllText(_path, $"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss}{Environment.NewLine}{_messages}", Encoding.UTF8);
+            var text = string.Create(CultureInfo.InvariantCulture, $"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss}{Environment.NewLine}{_messages}");
+            File.WriteAllText(_path, text, Encoding.UTF8);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

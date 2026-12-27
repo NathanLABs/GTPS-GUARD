@@ -295,6 +295,7 @@ public sealed class ApplicationTests : IDisposable
         Assert.Contains(names, n => n.StartsWith("log/gtps-guard-"));
         var everything = string.Concat(zip.Entries.Select(e => new StreamReader(e.Open()).ReadToEnd()));
         Assert.Contains("== selftest", everything);
+        Assert.Matches(@"Dibuat \d{4}-\d\d-\d\d \d\d:\d\d:\d\d", everything);
         Assert.Contains("\"ip-", everything);
         Assert.DoesNotMatch(@"203\.0\.113|198\.51\.100", everything);
         Assert.DoesNotContain(hash.Split('$')[^1], everything);

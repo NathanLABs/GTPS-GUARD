@@ -19,7 +19,7 @@ public sealed class ServiceFailureNoteTests : IDisposable
             note.Finish(2);
         }
 
-        Assert.Contains("config belum benar", File.ReadAllText(path));
+        Assert.Matches(@"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\r\nconfig belum benar", File.ReadAllText(path));
 
         using (var note = new ServiceFailureNote(_folder.PathOf("config.json")))
             note.Finish(0);
