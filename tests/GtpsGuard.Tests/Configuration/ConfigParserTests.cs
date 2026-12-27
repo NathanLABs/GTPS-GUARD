@@ -14,7 +14,9 @@ public class ConfigParserTests
 
         Assert.Equal(GuardMode.Monitor, config.Mode);
         Assert.Equal([17091], config.Game.UdpPorts);
+        Assert.False(config.Web.Enabled);
         Assert.Equal([80, 443], config.Web.Ports);
+        Assert.True(config.Web.LoginPaths.Contains("/growtopia/server_data.php"));
         Assert.True(config.UdpFilter.Enabled);
         Assert.Empty(config.Access.Whitelist);
         Assert.Empty(config.Access.Blacklist);
@@ -30,7 +32,17 @@ public class ConfigParserTests
             {
               "mode": "protect",
               "game": { "udpPorts": [17091, 17092], "slots": 1024 },
-              "web": { "ports": [8080] },
+              "web": {
+                "enabled": true, "listenAddress": "203.0.113.10", "httpPorts": [8080], "httpsPorts": [8443, 9443],
+                "upstream": "http://127.0.0.1:9000", "certificates": ["satu.pfx", "C:/ssl/dua.pfx"],
+                "trustedProxies": ["198.51.100.0/24"], "loginPaths": ["/masuk"], "assetPaths": ["/file/"],
+                "limits": {
+                  "requestsPerSecondPerIp": 11, "loginsPerSecondPerIp": 12, "assetsPerSecondPerIp": 13,
+                  "newConnectionsPerSecondPerIp": 14, "connectionsPerIp": 15, "connections": 116,
+                  "upstreamRequests": 17, "bodyKilobytes": 18, "refusedPerMinuteToBan": 0
+                },
+                "timeouts": { "headersSeconds": 5, "idleSeconds": 6, "upstreamSeconds": 7, "slowestBytesPerSecond": 8 }
+              },
               "udpFilter": {
                 "enabled": false, "packetsPerSecondPerIp": 1500, "kilobytesPerSecondPerIp": 900, "connectionsPerIp": 12
               },
@@ -50,7 +62,26 @@ public class ConfigParserTests
         Assert.Equal(GuardMode.Protect, config.Mode);
         Assert.Equal([17091, 17092], config.Game.UdpPorts);
         Assert.Equal(1024, config.Game.Slots);
-        Assert.Equal([8080], config.Web.Ports);
+        Assert.True(config.Web.Enabled);
+        Assert.Equal("203.0.113.10", config.Web.ListenAddress?.ToString());
+        Assert.Equal([8080, 8443, 9443], config.Web.Ports);
+        Assert.Equal([8443, 9443], config.Web.HttpsPorts);
+        Assert.Equal("http://127.0.0.1:9000/", config.Web.Upstream.ToString());
+        Assert.Equal(["satu.pfx", "C:/ssl/dua.pfx"], config.Web.Certificates);
+        Assert.Equal("198.51.100.0/24", Assert.Single(config.Web.TrustedProxies.Ranges).ToString());
+        Assert.Equal(["/masuk"], config.Web.LoginPaths.Paths);
+        Assert.Equal(["/file/"], config.Web.AssetPaths.Paths);
+        Assert.Equal(
+            new WebLimitsConfig
+            {
+                RequestsPerSecondPerIp = 11, LoginsPerSecondPerIp = 12, AssetsPerSecondPerIp = 13,
+                NewConnectionsPerSecondPerIp = 14, ConnectionsPerIp = 15, Connections = 116,
+                UpstreamRequests = 17, BodyKilobytes = 18, RefusedPerMinuteToBan = 0
+            },
+            config.Web.Limits);
+        Assert.Equal(
+            new WebTimeoutsConfig { HeadersSeconds = 5, IdleSeconds = 6, UpstreamSeconds = 7, SlowestBytesPerSecond = 8 },
+            config.Web.Timeouts);
         Assert.False(config.UdpFilter.Enabled);
         Assert.Equal(1500, config.UdpFilter.PacketsPerSecondPerIp);
         Assert.Equal(900, config.UdpFilter.KilobytesPerSecondPerIp);
@@ -232,13 +263,69 @@ public class ConfigParserTests
         Assert.Contains("RDP", problem.Message);
     }
 
-    [Fact]
-    public void Web_port_may_never_be_a_remote_desktop_port_either()
+    [Theory]
+    [InlineData("httpPorts", "[80, 3389]")]
+    [InlineData("httpsPorts", "[443, 3389]")]
+    [InlineData("upstream", "\"http://127.0.0.1:3389\"")]
+    public void Web_port_may_never_be_a_remote_desktop_port_either(string key, string value)
     {
-        var problem = ParseSingleProblem("""{ "web": { "ports": [443, 3389] } }""");
+        var problem = ParseSingleProblem($$"""{ "web": { "{{key}}": {{value}} } }""");
 
-        Assert.Equal("web.ports", problem.Location);
+        Assert.Equal($"web.{key}", problem.Location);
         Assert.Contains("RDP", problem.Message);
+    }
+
+    [Theory]
+    [InlineData("upstream", "\"127.0.0.1:8080\"", "http://127.0.0.1:8080")]
+    [InlineData("upstream", "\"ftp://127.0.0.1\"", "http://127.0.0.1:8080")]
+    [InlineData("upstream", "\"http://127.0.0.1:8080/login\"", "http://127.0.0.1:8080")]
+    [InlineData("upstream", "\"http://a:b@127.0.0.1:8080\"", "http://127.0.0.1:8080")]
+    [InlineData("upstream", "8080", "http://127.0.0.1:8080")]
+    [InlineData("listenAddress", "\"server saya\"", "203.0.113.10")]
+    [InlineData("listenAddress", "80", "203.0.113.10")]
+    [InlineData("loginPaths", "[\"player\"]", "diawali garis miring")]
+    [InlineData("loginPaths", "[\"/player?a=1\"]", "diawali garis miring")]
+    [InlineData("assetPaths", "\"/cache/\"", "daftar")]
+    [InlineData("certificates", "[\"\"]", "sertifikat.pfx")]
+    [InlineData("certificates", "[443]", "sertifikat.pfx")]
+    [InlineData("httpPorts", "[80, 80]", "lebih dari sekali")]
+    [InlineData("httpsPorts", "[80]", "sudah ada di httpPorts")]
+    [InlineData("limits", "{ \"refusedPerMinuteToBan\": 5 }", "minimal 30, atau 0")]
+    public void Wrong_web_setting_is_explained(string key, string value, string hint)
+    {
+        var problem = ParseSingleProblem($$"""{ "web": { "{{key}}": {{value}} } }""");
+
+        Assert.StartsWith($"web.{key}", problem.Location);
+        Assert.Contains(hint, problem.Message);
+    }
+
+    [Fact]
+    public void Https_needs_a_certificate_only_when_the_proxy_is_on()
+    {
+        ParseValid("""{ "web": { "enabled": false } }""");
+        ParseValid("""{ "web": { "enabled": true, "httpsPorts": [] } }""");
+
+        Assert.Equal("web.certificates", ParseSingleProblem("""{ "web": { "enabled": true } }""").Location);
+        Assert.Equal(
+            "web.httpPorts",
+            ParseSingleProblem("""{ "web": { "enabled": true, "httpPorts": [], "httpsPorts": [] } }""").Location);
+    }
+
+    [Theory]
+    [InlineData("", "https://127.0.0.1:443", false)]
+    [InlineData("", "https://localhost:443", false)]
+    [InlineData("127.0.0.1", "https://127.0.0.1:443", false)]
+    [InlineData("203.0.113.10", "https://203.0.113.10:443", false)]
+    [InlineData("203.0.113.10", "https://127.0.0.1:443", true)]
+    [InlineData("", "https://127.0.0.1:8444", true)]
+    public void Requests_may_not_be_sent_back_to_the_proxy_itself(string listenAddress, string upstream, bool isAllowed)
+    {
+        var json = $$"""{ "web": { "listenAddress": "{{listenAddress}}", "upstream": "{{upstream}}" } }""";
+
+        if (isAllowed)
+            ParseValid(json);
+        else
+            Assert.Contains("port GTPS-GUARD sendiri", ParseSingleProblem(json).Message);
     }
 
     [Theory]

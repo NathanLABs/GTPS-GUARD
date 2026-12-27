@@ -1,6 +1,8 @@
+using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using GtpsGuard.Net;
+using GtpsGuard.Web;
 
 namespace GtpsGuard.Configuration;
 
@@ -81,9 +83,40 @@ internal sealed partial class ConfigSection(JsonElement element, string path, Li
             : Reject(key, @"berisi karakter yang tidak boleh ada di nama folder. Tulis seperti ""C:/logs"" atau ""C:\\logs""", fallback);
     }
 
-    public IReadOnlyList<int> Ports(string key, IReadOnlyList<int> fallback, int maxCount, IReadOnlySet<int> rdpPorts)
+    public IPAddress? OwnAddress(string key)
     {
-        var ports = TryGet(key, out var value) ? ReadPorts(key, value, fallback, maxCount) : fallback;
+        if (!TryGet(key, out var value) || (value.ValueKind == JsonValueKind.String && value.GetString()!.Length == 0))
+            return null;
+
+        return value.ValueKind == JsonValueKind.String && ClientAddress.TryParse(value.GetString()!, out var address)
+            ? IPAddress.Parse(address.ToString())
+            : Reject<IPAddress?>(key, "harus alamat IP server ini seperti \"203.0.113.10\", atau \"\" untuk semua alamat", null);
+    }
+
+    public Uri ServerUrl(string key, Uri fallback)
+    {
+        if (!TryGet(key, out var value))
+            return fallback;
+
+        return value.ValueKind == JsonValueKind.String
+            && Uri.TryCreate(value.GetString(), UriKind.Absolute, out var url)
+            && url is { Scheme: "http" or "https", PathAndQuery: "/", Fragment: "", UserInfo: "" }
+                ? url
+                : Reject(key, $"harus seperti \"http://127.0.0.1:8080\" atau \"https://127.0.0.1:8444\", bukan {Shorten(value)}", fallback);
+    }
+
+    public IReadOnlyList<string> FileNames(string key, int maxCount) =>
+        Texts(key, [], maxCount, name => name.Trim().Length > 0 && name.IndexOfAny(InvalidDirectoryChars) < 0,
+            @"harus berisi nama file seperti ""sertifikat.pfx"" atau ""C:/ssl/sertifikat.pfx""");
+
+    public PathList Paths(string key, PathList fallback, int maxCount) => new(
+        Texts(key, fallback.Paths, maxCount, path => UrlPath().IsMatch(path),
+            "harus diawali garis miring, contoh \"/player/\" untuk semua isi folder itu"));
+
+    public IReadOnlyList<int> Ports(
+        string key, IReadOnlyList<int> fallback, int maxCount, IReadOnlySet<int> rdpPorts, int minCount = 1)
+    {
+        var ports = TryGet(key, out var value) ? ReadPorts(key, value, fallback, minCount, maxCount) : fallback;
 
         foreach (var port in ports.Where(rdpPorts.Contains))
             Reject(key, $"port {port} dipakai Remote Desktop (RDP) dan tidak boleh disaring");
@@ -171,7 +204,29 @@ internal sealed partial class ConfigSection(JsonElement element, string path, Li
         }
     }
 
-    private IReadOnlyList<int> ReadPorts(string key, JsonElement value, IReadOnlyList<int> fallback, int maxCount)
+    private IReadOnlyList<string> Texts(
+        string key, IReadOnlyList<string> fallback, int maxCount, Func<string, bool> isGood, string requirement)
+    {
+        if (!TryGet(key, out var value))
+            return fallback;
+
+        if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() > maxCount)
+            return Reject(key, $"harus berupa daftar di dalam [ dan ], paling banyak {maxCount} isi", fallback);
+
+        var texts = new List<string>();
+        foreach (var item in value.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String || !isGood(item.GetString()!))
+                return Reject(key, $"{requirement}, bukan {Shorten(item)}", fallback);
+
+            texts.Add(item.GetString()!);
+        }
+
+        return texts;
+    }
+
+    private IReadOnlyList<int> ReadPorts(
+        string key, JsonElement value, IReadOnlyList<int> fallback, int minCount, int maxCount)
     {
         if (value.ValueKind != JsonValueKind.Array)
             return Reject(key, "harus berupa daftar port, contoh [17091]", fallback);
@@ -188,9 +243,9 @@ internal sealed partial class ConfigSection(JsonElement element, string path, Li
             ports.Add(port);
         }
 
-        return ports.Count >= 1 && ports.Count <= maxCount
+        return ports.Count >= minCount && ports.Count <= maxCount
             ? ports
-            : Reject(key, $"harus berisi 1 sampai {maxCount} port", fallback);
+            : Reject(key, $"harus berisi {minCount} sampai {maxCount} port", fallback);
     }
 
     private T Reject<T>(string key, string message, T fallback)
@@ -231,6 +286,9 @@ internal sealed partial class ConfigSection(JsonElement element, string path, Li
 
     [GeneratedRegex(@"\A[1-9][0-9]{0,2}(\.[0-9]{3})+\z")]
     private static partial Regex DottedNumber();
+
+    [GeneratedRegex(@"\A/[^\s?#*\\]*\z")]
+    private static partial Regex UrlPath();
 
     private static string Shorten(JsonElement value)
     {

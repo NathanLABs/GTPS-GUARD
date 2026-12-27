@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using GtpsGuard.Net;
 using Microsoft.Extensions.Logging;
 
 namespace GtpsGuard.Configuration;
@@ -9,6 +10,9 @@ public static partial class ConfigParser
 {
     private const int MaxPorts = 16;
     private const int MaxAddresses = 5_000;
+    private const int MaxPaths = 100;
+    private const int MaxCertificates = 20;
+    private const int FewestRefusalsToBan = 30;
     private const int MaxBanSteps = 10;
     private const int MaxBanMinutes = 30 * 24 * 60;
 
@@ -79,10 +83,7 @@ public static partial class ConfigParser
                 UdpPorts = game.Ports("udpPorts", defaults.Game.UdpPorts, MaxPorts, rdpPorts),
                 Slots = game.Integer("slots", defaults.Game.Slots, 20, 4095)
             }),
-            Web = root.Section("web", web => new WebConfig
-            {
-                Ports = web.Ports("ports", defaults.Web.Ports, MaxPorts, rdpPorts)
-            }),
+            Web = root.Section("web", web => ReadWeb(web, defaults.Web, rdpPorts)),
             UdpFilter = root.Section("udpFilter", filter => ReadUdpFilter(filter, defaults.UdpFilter)),
             Access = root.Section("access", access => new AccessConfig
             {
@@ -105,6 +106,74 @@ public static partial class ConfigParser
             }),
             Logging = root.Section("logging", logging => ReadLogging(logging, defaults.Logging))
         };
+    }
+
+    private static WebConfig ReadWeb(ConfigSection web, WebConfig defaults, IReadOnlySet<int> rdpPorts)
+    {
+        var config = new WebConfig
+        {
+            Enabled = web.Boolean("enabled", defaults.Enabled),
+            ListenAddress = web.OwnAddress("listenAddress"),
+            HttpPorts = web.Ports("httpPorts", defaults.HttpPorts, MaxPorts, rdpPorts, minCount: 0),
+            HttpsPorts = web.Ports("httpsPorts", defaults.HttpsPorts, MaxPorts, rdpPorts, minCount: 0),
+            Upstream = web.ServerUrl("upstream", defaults.Upstream),
+            Certificates = web.FileNames("certificates", MaxCertificates),
+            TrustedProxies = AddressSet.From(web.Addresses("trustedProxies", MaxAddresses, isBlocking: false)),
+            LoginPaths = web.Paths("loginPaths", defaults.LoginPaths, MaxPaths),
+            AssetPaths = web.Paths("assetPaths", defaults.AssetPaths, MaxPaths),
+            Limits = web.Section("limits", limits => ReadWebLimits(limits, defaults.Limits)),
+            Timeouts = web.Section("timeouts", timeouts => new WebTimeoutsConfig
+            {
+                HeadersSeconds = timeouts.Integer("headersSeconds", defaults.Timeouts.HeadersSeconds, 2, 60),
+                IdleSeconds = timeouts.Integer("idleSeconds", defaults.Timeouts.IdleSeconds, 2, 300),
+                UpstreamSeconds = timeouts.Integer("upstreamSeconds", defaults.Timeouts.UpstreamSeconds, 5, 600),
+                SlowestBytesPerSecond = timeouts.Integer(
+                    "slowestBytesPerSecond", defaults.Timeouts.SlowestBytesPerSecond, 1, 100_000)
+            })
+        };
+
+        if (config.HttpPorts.Intersect(config.HttpsPorts).ToList() is [var both, ..])
+            web.Reject("httpsPorts", $"port {both} sudah ada di httpPorts");
+
+        if (rdpPorts.Contains(config.Upstream.Port))
+            web.Reject("upstream", $"port {config.Upstream.Port} dipakai Remote Desktop (RDP)");
+        else if (config.Ports.Contains(config.Upstream.Port) && PointsToItself(config))
+            web.Reject("upstream", $"port {config.Upstream.Port} itu port GTPS-GUARD sendiri, isi dengan port web server GTPS yang baru");
+
+        if (!config.Enabled)
+            return config;
+
+        if (config.Ports.Count == 0)
+            web.Reject("httpPorts", "isi minimal satu port di httpPorts atau httpsPorts");
+        else if (config.HttpsPorts.Count > 0 && config.Certificates.Count == 0)
+            web.Reject("certificates", "port HTTPS butuh file .pfx, contoh [\"sertifikat.pfx\"]. Kalau tidak pakai HTTPS, isi httpsPorts dengan []");
+        return config;
+    }
+
+    // kalau cuma pasang di IP publik, web server game boleh tetap di port yang sama
+    private static bool PointsToItself(WebConfig web) =>
+        web.ListenAddress is { } address ? address.ToString() == web.Upstream.IdnHost : web.Upstream.IsLoopback;
+
+    private static WebLimitsConfig ReadWebLimits(ConfigSection limits, WebLimitsConfig defaults)
+    {
+        const int most = 100_000;
+        var config = new WebLimitsConfig
+        {
+            RequestsPerSecondPerIp = limits.Integer("requestsPerSecondPerIp", defaults.RequestsPerSecondPerIp, 1, most),
+            LoginsPerSecondPerIp = limits.Integer("loginsPerSecondPerIp", defaults.LoginsPerSecondPerIp, 1, most),
+            AssetsPerSecondPerIp = limits.Integer("assetsPerSecondPerIp", defaults.AssetsPerSecondPerIp, 1, most),
+            NewConnectionsPerSecondPerIp = limits.Integer(
+                "newConnectionsPerSecondPerIp", defaults.NewConnectionsPerSecondPerIp, 1, most),
+            ConnectionsPerIp = limits.Integer("connectionsPerIp", defaults.ConnectionsPerIp, 10, most),
+            Connections = limits.Integer("connections", defaults.Connections, 100, 60_000),
+            UpstreamRequests = limits.Integer("upstreamRequests", defaults.UpstreamRequests, 4, 10_000),
+            BodyKilobytes = limits.Integer("bodyKilobytes", defaults.BodyKilobytes, 16, 102_400),
+            RefusedPerMinuteToBan = limits.Integer("refusedPerMinuteToBan", defaults.RefusedPerMinuteToBan, 0, most)
+        };
+
+        if (config.RefusedPerMinuteToBan is > 0 and < FewestRefusalsToBan)
+            limits.Reject("refusedPerMinuteToBan", $"minimal {FewestRefusalsToBan}, atau 0 untuk mematikan ban otomatis");
+        return config;
     }
 
     private static UdpFilterConfig ReadUdpFilter(ConfigSection filter, UdpFilterConfig defaults) => new()

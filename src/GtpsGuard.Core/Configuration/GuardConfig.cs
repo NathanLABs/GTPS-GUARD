@@ -1,4 +1,6 @@
+using System.Net;
 using GtpsGuard.Net;
+using GtpsGuard.Web;
 using Microsoft.Extensions.Logging;
 
 namespace GtpsGuard.Configuration;
@@ -39,7 +41,62 @@ public sealed record GameConfig
 
 public sealed record WebConfig
 {
-    public IReadOnlyList<int> Ports { get; init; } = [80, 443];
+    public bool Enabled { get; init; }
+
+    // null = semua alamat di server ini
+    public IPAddress? ListenAddress { get; init; }
+
+    public IReadOnlyList<int> HttpPorts { get; init; } = [80];
+
+    public IReadOnlyList<int> HttpsPorts { get; init; } = [443];
+
+    public Uri Upstream { get; init; } = new("https://127.0.0.1:8444");
+
+    public IReadOnlyList<string> Certificates { get; init; } = [];
+
+    public AddressSet TrustedProxies { get; init; } = AddressSet.Empty;
+
+    public PathList LoginPaths { get; init; } = new(["/growtopia/server_data.php", "/player/"]);
+
+    public PathList AssetPaths { get; init; } = new(["/cache/", "/growtopia/cache/"]);
+
+    public WebLimitsConfig Limits { get; init; } = new();
+
+    public WebTimeoutsConfig Timeouts { get; init; } = new();
+
+    public IReadOnlyList<int> Ports => [.. HttpPorts, .. HttpsPorts];
+}
+
+public sealed record WebLimitsConfig
+{
+    public int RequestsPerSecondPerIp { get; init; } = 30;
+
+    public int LoginsPerSecondPerIp { get; init; } = 30;
+
+    public int AssetsPerSecondPerIp { get; init; } = 300;
+
+    public int NewConnectionsPerSecondPerIp { get; init; } = 50;
+
+    public int ConnectionsPerIp { get; init; } = 200;
+
+    public int Connections { get; init; } = 4_000;
+
+    public int UpstreamRequests { get; init; } = 100;
+
+    public int BodyKilobytes { get; init; } = 1_024;
+
+    public int RefusedPerMinuteToBan { get; init; } = 600;
+}
+
+public sealed record WebTimeoutsConfig
+{
+    public int HeadersSeconds { get; init; } = 10;
+
+    public int IdleSeconds { get; init; } = 15;
+
+    public int UpstreamSeconds { get; init; } = 30;
+
+    public int SlowestBytesPerSecond { get; init; } = 240;
 }
 
 public sealed record UdpFilterConfig

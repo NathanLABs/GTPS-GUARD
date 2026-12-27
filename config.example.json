@@ -11,7 +11,32 @@
   },
 
   "web": {
-    "ports": [80, 443]
+    "enabled": false, // nyalakan setelah baca docs/web.md
+    "listenAddress": "", // kosong = semua alamat server ini
+    "httpPorts": [80],
+    "httpsPorts": [443],
+    "upstream": "https://127.0.0.1:8444", // web server GTPS yang asli
+    "certificates": [], // contoh isi: ["sertifikat.pfx"]
+    "trustedProxies": [], // isi cuma kalau pakai Cloudflare atau sejenisnya
+    "loginPaths": ["/growtopia/server_data.php", "/player/"],
+    "assetPaths": ["/cache/", "/growtopia/cache/"],
+    "limits": {
+      "requestsPerSecondPerIp": 30,
+      "loginsPerSecondPerIp": 30,
+      "assetsPerSecondPerIp": 300,
+      "newConnectionsPerSecondPerIp": 50,
+      "connectionsPerIp": 200,
+      "connections": 4000,
+      "upstreamRequests": 100,
+      "bodyKilobytes": 1024,
+      "refusedPerMinuteToBan": 600 // 0 = jangan ban otomatis
+    },
+    "timeouts": {
+      "headersSeconds": 10,
+      "idleSeconds": 15,
+      "upstreamSeconds": 30,
+      "slowestBytesPerSecond": 240
+    }
   },
 
   "udpFilter": {
