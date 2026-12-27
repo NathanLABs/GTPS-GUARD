@@ -1,14 +1,18 @@
 using System.Diagnostics;
+using System.Net.Http;
 using System.Runtime.InteropServices;
 using GtpsGuard.Bans;
 using GtpsGuard.Commands;
 using GtpsGuard.Configuration;
+using GtpsGuard.Control;
+using GtpsGuard.Discord;
 using GtpsGuard.Filtering;
 using GtpsGuard.Firewall;
 using GtpsGuard.Logging;
 using GtpsGuard.Monitoring;
 using GtpsGuard.Net;
 using GtpsGuard.Protection;
+using GtpsGuard.Reports;
 using GtpsGuard.Storage;
 using GtpsGuard.Terminal;
 using GtpsGuard.Web;
@@ -16,11 +20,14 @@ using GtpsGuard.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.EventLog;
 
 namespace GtpsGuard;
 
-internal sealed class GuardApplication(ConfigStore config, StateStore state, ConsoleSession console)
+internal sealed class GuardApplication(ConfigStore config, StateStore state, ConsoleSession console, bool isService)
 {
+    public const string ServiceName = "GTPS-GUARD";
+
     // windows cuma ngasih ~5 detik pas jendela ditutup
     private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(4);
     private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(3);
@@ -55,8 +62,9 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
             finished.Wait(CloseTimeout);
         }
 
-        using var windowClosed = PosixSignalRegistration.Create(PosixSignal.SIGHUP, HoldUntilFinished);
-        using var windowsShutdown = PosixSignalRegistration.Create(PosixSignal.SIGTERM, HoldUntilFinished);
+        // layanan dapat kabar berhentinya dari Windows lewat jalur lain
+        using var windowClosed = isService ? null : PosixSignalRegistration.Create(PosixSignal.SIGHUP, HoldUntilFinished);
+        using var windowsShutdown = isService ? null : PosixSignalRegistration.Create(PosixSignal.SIGTERM, HoldUntilFinished);
 
         try
         {
@@ -129,6 +137,7 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
             .AddFilter("Microsoft", LogLevel.Warning)
             .AddFilter("Microsoft.AspNetCore", LogLevel.None)
             .AddFilter("Yarp", LogLevel.None)
+            .AddFilter<EventLogLoggerProvider>("", LogLevel.Critical)
             .AddProvider(new LineLoggerProvider(file, LogLine.ForFile, () => config.Current.Logging.Level, _time))
             .AddProvider(new LineLoggerProvider(screen, LogLine.ForConsole, () => config.Current.Logging.Level, _time));
 
@@ -142,6 +151,9 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
             .AddSingleton(config)
             .AddSingleton(state)
             .AddSingleton<Func<GuardConfig>>(() => config.Current);
+
+        if (isService)
+            builder.Services.AddWindowsService(options => options.ServiceName = ServiceName);
 
         AddProtection(builder.Services);
         AddWeb(builder.Services, puzzles);
@@ -169,7 +181,8 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
             () =>
             [
                 .. s.GetRequiredService<WebChecks>().RunAsync().GetAwaiter().GetResult(),
-                .. s.GetRequiredService<StorageService>().CheckAsync().GetAwaiter().GetResult()
+                .. s.GetRequiredService<StorageService>().CheckAsync().GetAwaiter().GetResult(),
+                .. s.GetRequiredService<DiscordService>().CheckAsync().GetAwaiter().GetResult()
             ]))
         .AddSingleton<StorageService>()
         .AddHostedService(s => s.GetRequiredService<StorageService>())
@@ -218,22 +231,53 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
             s.GetRequiredService<ILogger<WebProxyService>>()))
         .AddHostedService<WebMonitorService>();
 
-    private void AddMonitoring(IServiceCollection services, BackgroundLineWriter screen) => services
+    private void AddMonitoring(IServiceCollection services, BackgroundLineWriter screen)
+    {
+        AddMonitoring(services);
+        if (!isService)
+        {
+            services.AddHostedService(s => new StatusDisplayService(
+                () => config.Current,
+                s.GetRequiredService<ProtectionService>().ReadSnapshot,
+                () => s.GetRequiredService<TrafficMonitor>().Latest,
+                console.SetTitle,
+                line => screen.Post(line),
+                _time,
+                s.GetRequiredService<ILogger<StatusDisplayService>>()));
+        }
+    }
+
+    private void AddMonitoring(IServiceCollection services) => services
         .AddSingleton<WindowsTrafficSource>()
         .AddSingleton<ITrafficSource>(s => new FilterAwareTrafficSource(
             s.GetRequiredService<WindowsTrafficSource>(), s.GetRequiredService<UdpFilterHost>()))
+        .AddSingleton<AttackBulletin>()
         .AddSingleton<TrafficMonitor>()
         .AddHostedService<MonitorService>()
-        .AddHostedService(s => new StatusDisplayService(
-            () => config.Current,
-            s.GetRequiredService<ProtectionService>().ReadSnapshot,
-            () => s.GetRequiredService<TrafficMonitor>().Latest,
-            console.SetTitle,
-            line => screen.Post(line),
-            _time,
-            s.GetRequiredService<ILogger<StatusDisplayService>>()));
+        .AddSingleton(s => new DiscordService(
+            s.GetRequiredService<AttackBulletin>(), () => s.GetRequiredService<SecretStore>().Read(SecretStore.DiscordWebhook),
+            () => config.Current, s.GetRequiredService<ProtectionService>().ReadSnapshot,
+            new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) },
+            _time, s.GetRequiredService<ILogger<DiscordService>>()))
+        .AddHostedService(s => s.GetRequiredService<DiscordService>());
 
-    private void AddCommands(IServiceCollection services, BackgroundLineWriter file, BackgroundLineWriter screen) => services
+    private void AddCommands(IServiceCollection services, BackgroundLineWriter file, BackgroundLineWriter screen)
+    {
+        AddCommands(services, file);
+        services.AddHostedService(s => new ControlService(
+            s.GetRequiredService<CommandDispatcher>(), _time, s.GetRequiredService<ILogger<ControlService>>()));
+        if (!isService)
+        {
+            services.AddHostedService(s => new ConsoleInputService(
+                s.GetRequiredService<CommandDispatcher>(),
+                Console.In.ReadLine,
+                isKeyboard: !Console.IsInputRedirected,
+                line => screen.Post(line, important: true),
+                s.GetRequiredService<ILogger<ConsoleInputService>>()));
+        }
+    }
+
+    private void AddCommands(IServiceCollection services, BackgroundLineWriter file) => services
         .AddSingleton<IGuardCommand>(s => new StatusCommand(() => ReadStatus(s, file)))
         .AddSingleton<IGuardCommand>(s => new ModeCommand(
             s.GetRequiredService<ModeController>(), s.GetRequiredService<ProtectGate>(),
@@ -248,15 +292,26 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
         .AddSingleton<IGuardCommand, AttackCommand>()
         .AddSingleton<IGuardCommand>(s => new SelftestCommand(s.GetRequiredService<ProtectionChecks>().Run))
         .AddSingleton<IGuardCommand, ReloadCommand>()
+        .AddSingleton<IGuardCommand>(s => new ReportCommand(new ReportWriter(
+            config,
+            new ReportParts(
+                () => StatusText.Full(ReadStatus(s, file)),
+                () => new SelftestCommand(s.GetRequiredService<ProtectionChecks>().Run).Execute([]),
+                () => ReadPrivateWords(s)),
+            _time).Create))
         .AddSingleton<IGuardCommand>(s => new ExitCommand(
             s.GetRequiredService<IHostApplicationLifetime>().StopApplication))
-        .AddSingleton<CommandDispatcher>()
-        .AddHostedService(s => new ConsoleInputService(
-            s.GetRequiredService<CommandDispatcher>(),
-            Console.In.ReadLine,
-            isKeyboard: !Console.IsInputRedirected,
-            line => screen.Post(line, important: true),
-            s.GetRequiredService<ILogger<ConsoleInputService>>()));
+        .AddSingleton<CommandDispatcher>();
+
+    // nama domain dan server lain juga bisa nunjuk ke pemiliknya
+    private IEnumerable<(string Text, string Replacement)> ReadPrivateWords(IServiceProvider services) =>
+    [
+        .. (services.GetRequiredService<WebProxyHost>().Certificates?.All ?? [])
+            .SelectMany(certificate => certificate.Names).Select(name => (name.TrimStart('*', '.'), "[domain]")),
+        (config.Current.Storage.Type == StorageKind.Memory ? "" : config.Current.Storage.Host, "[server-penyimpanan]"),
+        (config.Current.Storage.User, "[pengguna-penyimpanan]"),
+        (config.Current.Discord.ServerName, "[nama-server]")
+    ];
 
     private static IReadOnlyList<string> DescribeBlocking(IServiceProvider services)
     {

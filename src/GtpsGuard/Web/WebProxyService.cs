@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using GtpsGuard.Configuration;
 using GtpsGuard.Hosting;
 using Microsoft.Extensions.Logging;
@@ -6,13 +8,16 @@ namespace GtpsGuard.Web;
 
 internal sealed class WebProxyService(
     WebProxyParts parts, string certificateFolder, Func<string?> readCertificatePassword, ILogger<WebProxyService> logger,
-    TimeSpan? retryEvery = null)
+    TimeSpan? retryEvery = null, TimeSpan? lookEvery = null, Func<WebConfig, CancellationToken, Task<bool>>? isAnswering = null)
     : SupervisedService(parts.Time, logger)
 {
     private static readonly TimeSpan CheckEvery = TimeSpan.FromMilliseconds(200);
-    private static readonly TimeSpan LookAtCertificatesEvery = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan ProbePatience = TimeSpan.FromSeconds(5);
+    private const int MostSilentProbes = 3;
 
     private readonly TimeSpan _retryEvery = retryEvery ?? TimeSpan.FromSeconds(5);
+    private readonly TimeSpan _lookEvery = lookEvery ?? TimeSpan.FromSeconds(30);
+    private readonly Func<WebConfig, CancellationToken, Task<bool>> _isAnswering = isAnswering ?? IsAnsweringAsync;
     private string _lastProblem = "";
 
     protected override async Task RunAsync(CancellationToken stopping)
@@ -60,11 +65,37 @@ internal sealed class WebProxyService(
             parts.Host.Status = new WebStatus(WebState.Running);
             logger.LogInformation(
                 "Proxy web jalan di port {Ports}, diteruskan ke {Upstream}", string.Join(", ", web.Ports), Shown(web.Upstream));
-            while (await PauseWhileUnchangedAsync(web, LookAtCertificatesEvery, stopping))
+            var silentProbes = 0;
+            while (await PauseWhileUnchangedAsync(web, _lookEvery, stopping))
+            {
                 RefreshCertificates(web);
+                silentProbes = await _isAnswering(web, stopping) ? 0 : silentProbes + 1;
+                if (silentProbes < MostSilentProbes)
+                    continue;
+
+                logger.LogError("Proxy web tidak menerima koneksi lagi, jadi dinyalakan ulang");
+                return;
+            }
 
             if (!stopping.IsCancellationRequested)
                 logger.LogInformation("Pengaturan web berubah, proxy web dinyalakan ulang");
+        }
+    }
+
+    // nyambung ke port sendiri, sekadar tahu masih diangkat atau gak
+    private static async Task<bool> IsAnsweringAsync(WebConfig web, CancellationToken stopping)
+    {
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(stopping);
+        patience.CancelAfter(ProbePatience);
+        try
+        {
+            using var client = new TcpClient();
+            await client.ConnectAsync(web.ListenAddress ?? IPAddress.Loopback, web.Ports[0], patience.Token);
+            return true;
+        }
+        catch (Exception error) when (error is SocketException or OperationCanceledException)
+        {
+            return stopping.IsCancellationRequested;
         }
     }
 

@@ -29,6 +29,8 @@ public sealed record GuardConfig
 
     public StorageConfig Storage { get; init; } = new();
 
+    public DiscordConfig Discord { get; init; } = new();
+
     public MonitorConfig Monitor { get; init; } = new();
 
     public AttackDetectionConfig AttackDetection { get; init; } = new();
@@ -181,6 +183,13 @@ public sealed record StorageConfig
     public int SyncSeconds { get; init; } = 15;
 
     public string Address => Host.Contains(':') ? $"[{Host}]:{Port}" : $"{Host}:{Port}";
+}
+
+public sealed record DiscordConfig
+{
+    public string ServerName { get; init; } = "";
+
+    public int PauseMinutes { get; init; } = 5;
 }
 
 public sealed record MonitorConfig

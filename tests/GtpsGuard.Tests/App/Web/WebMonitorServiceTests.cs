@@ -1,5 +1,6 @@
 using GtpsGuard.Configuration;
 using GtpsGuard.Filtering;
+using GtpsGuard.Monitoring;
 using GtpsGuard.Protection;
 using GtpsGuard.Tests.Support;
 using GtpsGuard.Web;
@@ -17,6 +18,7 @@ public sealed class WebMonitorServiceTests : IDisposable
     private readonly WebProxyHost _host;
     private readonly UdpFilterHost _game;
     private readonly AttackMode _attack;
+    private readonly AttackBulletin _bulletin = new();
     private readonly TempFolder _folder = new();
     private readonly WebMonitorService _service;
     private bool _isProtecting;
@@ -27,7 +29,7 @@ public sealed class WebMonitorServiceTests : IDisposable
         _game = new UdpFilterHost(_time);
         _attack = new AttackMode(() => Config, StateStore.Open(_folder.PathOf("state.json"), out _));
         _service = new WebMonitorService(
-            _host, _game, _attack, () => Config, () => _isProtecting, _time, _logger);
+            _host, _game, _attack, _bulletin, () => Config, () => _isProtecting, _time, _logger);
     }
 
     public void Dispose()
@@ -127,6 +129,8 @@ public sealed class WebMonitorServiceTests : IDisposable
         Flood(RequestKind.Asset, 20);
         Assert.Empty(_logger.MessagesAt(LogLevel.Warning));
 
+        var notices = new List<AttackNotice>();
+        _bulletin.Published += notices.Add;
         _isProtecting = true;
         Flood(RequestKind.Page, 5);
         Assert.True(_host.Snapshot is { IsUnderAttack: true, IsPuzzleOn: true });
@@ -137,6 +141,7 @@ public sealed class WebMonitorServiceTests : IDisposable
             m => Assert.Contains("500 request per detik, batasnya 200. Under Attack Mode menyala", m),
             m => Assert.Contains("Serangan web selesai", m));
         Assert.False(_host.Snapshot.IsPuzzleOn);
+        Assert.Equal([(AttackTarget.Web, 200), (AttackTarget.Web, 200)], notices.Select(n => (n.Target, n.Limit)));
     }
 
     [Theory]

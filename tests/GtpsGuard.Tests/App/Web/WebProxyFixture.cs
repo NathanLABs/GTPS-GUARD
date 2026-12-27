@@ -20,7 +20,7 @@ internal sealed class WebProxyFixture : IAsyncDisposable
     private volatile GuardConfig _config;
     private volatile bool _isProtecting;
 
-    public WebProxyFixture(GameWebServer? game = null)
+    public WebProxyFixture(GameWebServer? game = null, Func<WebConfig, CancellationToken, Task<bool>>? isAnswering = null)
     {
         Game = game ?? new GameWebServer();
         HttpPort = FindFreePort();
@@ -48,7 +48,8 @@ internal sealed class WebProxyFixture : IAsyncDisposable
             new WebProxyParts(
                 Host, Access, () => _config, () => _isProtecting, a => Regulars.ContainsKey(a), offenders, Attack, puzzles,
                 new PasswordGate(TimeProvider.System, PasswordLogger), TimeProvider.System, NullLoggerFactory.Instance),
-            _folder.FullPath, () => CertificatePassword, Logger, retryEvery: TimeSpan.FromMilliseconds(300));
+            _folder.FullPath, () => CertificatePassword, Logger, retryEvery: TimeSpan.FromMilliseconds(300),
+            lookEvery: TimeSpan.FromMilliseconds(isAnswering is null ? 30_000 : 200), isAnswering);
     }
 
     public GameWebServer Game { get; }

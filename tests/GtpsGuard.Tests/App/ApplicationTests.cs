@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using GtpsGuard.Tests.App.Web;
@@ -233,17 +234,72 @@ public sealed class ApplicationTests : IDisposable
     }
 
     [Fact]
-    public async Task Second_copy_is_refused_while_the_first_keeps_running()
+    public async Task Second_copy_becomes_a_window_on_the_first_which_keeps_running()
     {
         using var first = Start();
         await first.WaitForOutput("help");
 
-        var second = await RunToEnd("exit");
+        var second = await RunToEnd("whitelist add 203.0.113.7", "exit");
+        first.Type("whitelist");
+        await first.WaitForOutput("203.0.113.7");
         first.Type("exit");
 
-        Assert.Equal(3, second.ExitCode);
+        Assert.Equal(0, second.ExitCode);
         Assert.Contains("sudah berjalan", second.Output);
+        Assert.Contains("Mode  ", second.Output);
         Assert.Equal(0, await first.WaitForExit());
+    }
+
+    [Fact]
+    public async Task One_command_can_be_sent_from_a_script()
+    {
+        using (var alone = new RunningApp("--command", "status"))
+        {
+            Assert.Equal(3, await alone.WaitForExit());
+            Assert.Contains("tidak sedang jalan", alone.Output);
+        }
+
+        using var app = Start();
+        await app.WaitForOutput("help");
+        using (var sender = new RunningApp("--command", "ban", "203.0.113.7", "30"))
+        {
+            Assert.Equal(0, await sender.WaitForExit());
+            Assert.Contains("203.0.113.7 diban 30 menit", sender.Output);
+        }
+
+        using (var sender = new RunningApp("--command", "exit"))
+            Assert.Equal(0, await sender.WaitForExit());
+        Assert.Equal(0, await app.WaitForExit());
+    }
+
+    [Fact]
+    public async Task Report_leaves_out_addresses_and_secrets()
+    {
+        var hash = PasswordHash.Create("kucing terbang", 100_000);
+        File.WriteAllText(_configPath, $$"""
+            {
+              "access": { "blacklist": ["198.51.100.0/24"] },
+              "discord": { "serverName": "GTPS Budi" },
+              "web": { "protectedAreas": [{ "path": "/admin/", "users": { "budi": "{{hash}}" } }] }
+            }
+            """);
+
+        var run = await RunToEnd("whitelist add 203.0.113.7", "ban 203.0.113.99", "report", "exit");
+
+        Assert.Equal(0, run.ExitCode);
+        var path = Assert.Single(Directory.GetFiles(_folder.PathOf("laporan"), "laporan-*.zip"));
+        Assert.Contains(path, run.Output);
+        await using var zip = await ZipFile.OpenReadAsync(path, TestContext.Current.CancellationToken);
+        var names = zip.Entries.Select(e => e.FullName).Order().ToList();
+        Assert.Equal(["config.json", "config.state.json", "ringkasan.txt"], names.Where(n => !n.StartsWith("log/")));
+        Assert.Contains(names, n => n.StartsWith("log/gtps-guard-"));
+        var everything = string.Concat(zip.Entries.Select(e => new StreamReader(e.Open()).ReadToEnd()));
+        Assert.Contains("== selftest", everything);
+        Assert.Contains("\"ip-", everything);
+        Assert.DoesNotMatch(@"203\.0\.113|198\.51\.100", everything);
+        Assert.DoesNotContain(hash.Split('$')[^1], everything);
+        Assert.DoesNotContain("GTPS Budi", everything);
+        Assert.DoesNotContain(Environment.MachineName, everything, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

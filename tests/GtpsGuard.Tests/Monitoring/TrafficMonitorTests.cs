@@ -23,9 +23,10 @@ public class TrafficMonitorTests
         }
     };
 
+    private readonly AttackBulletin _bulletin = new();
     private (GuardMode, FilterState) _defence = (GuardMode.Monitor, FilterState.Watching);
 
-    public TrafficMonitorTests() => _monitor = new TrafficMonitor(_source, () => _config, () => _defence, _time, _logger);
+    public TrafficMonitorTests() => _monitor = new TrafficMonitor(_source, () => _config, () => _defence, _bulletin, _time, _logger);
 
     [Fact]
     public void Snapshot_appears_once_two_readings_can_be_compared()
@@ -41,11 +42,14 @@ public class TrafficMonitorTests
     [Fact]
     public void Attack_is_logged_once_when_it_starts_and_once_when_it_ends()
     {
+        var notices = new List<AttackNotice>();
+        _bulletin.Published += notices.Add;
         _monitor.Tick();
         RunSeconds(20, packetsPerSecond: 35_000);
         Assert.True(_monitor.Latest?.IsUnderAttack);
         RunSeconds(10, packetsPerSecond: 50);
         Assert.False(_monitor.Latest?.IsUnderAttack);
+        Assert.Equal([(AttackTarget.Game, 1_000), (AttackTarget.Game, 1_000)], notices.Select(n => (n.Target, n.Limit)));
 
         var warnings = _logger.MessagesAt(LogLevel.Warning).ToList();
         Assert.Equal(2, warnings.Count);

@@ -86,6 +86,12 @@
     "syncSeconds": 15
   },
 
+  "discord": {
+    // alamat webhook-nya lewat GTPS-GUARD.exe --secret discord-webhook
+    "serverName": "",
+    "pauseMinutes": 5
+  },
+
   "monitor": {
     "statusEverySeconds": 10, // 0 = mati
     "summaryMinutes": 5

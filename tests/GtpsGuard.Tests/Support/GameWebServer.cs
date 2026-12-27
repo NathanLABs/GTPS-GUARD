@@ -92,12 +92,14 @@ internal sealed class GameWebServer : IAsyncDisposable
                 {
                     if (ThinkingTime > TimeSpan.Zero)
                         await Task.Delay(ThinkingTime, _stop.Token);
-                    await stream.WriteAsync(Answer(request), _stop.Token);
                 }
                 finally
                 {
+                    // dikurangi sebelum dijawab, soalnya begitu jawabannya sampai yang berikutnya langsung datang
                     Interlocked.Decrement(ref _busy);
                 }
+
+                await stream.WriteAsync(Answer(request), _stop.Token);
             }
             while (KeepsConnections);
         }

@@ -8,7 +8,7 @@ public sealed record MonitorSnapshot(TrafficRates Rates, bool IsUnderAttack);
 
 public sealed class TrafficMonitor(
     ITrafficSource source, Func<GuardConfig> readConfig, Func<(GuardMode Mode, FilterState Filter)> readDefence,
-    TimeProvider time, ILogger<TrafficMonitor> logger)
+    AttackBulletin bulletin, TimeProvider time, ILogger<TrafficMonitor> logger)
 {
     private static readonly TimeSpan ShortestInterval = TimeSpan.FromMilliseconds(500);
 
@@ -58,6 +58,9 @@ public sealed class TrafficMonitor(
 
     private void Report(AttackEvent? attackEvent, UdpAttackConfig limits)
     {
+        if (attackEvent is not null)
+            bulletin.Publish(new AttackNotice(AttackTarget.Game, attackEvent, limits.PacketsPerSecond));
+
         switch (attackEvent)
         {
             case AttackEvent.Started started:

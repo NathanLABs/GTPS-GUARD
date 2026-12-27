@@ -133,6 +133,11 @@ public static partial class ConfigParser
                 ForgetAfterHours = ban.Integer("forgetAfterHours", defaults.Ban.ForgetAfterHours, 1, 720)
             }),
             Storage = root.Section("storage", storage => ReadStorage(storage, defaults.Storage)),
+            Discord = root.Section("discord", discord => new DiscordConfig
+            {
+                ServerName = discord.Text("serverName", defaults.Discord.ServerName, maxLength: 60),
+                PauseMinutes = discord.Integer("pauseMinutes", defaults.Discord.PauseMinutes, 1, 1440)
+            }),
             Monitor = root.Section("monitor", monitor => new MonitorConfig
             {
                 StatusEverySeconds = monitor.Integer("statusEverySeconds", defaults.Monitor.StatusEverySeconds, 0, 3600),

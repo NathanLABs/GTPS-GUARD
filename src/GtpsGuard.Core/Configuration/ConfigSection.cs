@@ -118,6 +118,16 @@ internal sealed partial class ConfigSection(JsonElement element, string path, Li
                 : Reject(key, $"harus nama atau IP server dan port-nya, contoh \"127.0.0.1:6379\", bukan {Shorten(value)}", fallback);
     }
 
+    public string Text(string key, string fallback, int maxLength)
+    {
+        if (!TryGet(key, out var value))
+            return fallback;
+
+        return value.ValueKind == JsonValueKind.String && value.GetString()!.Length <= maxLength
+            ? value.GetString()!
+            : Reject(key, $"harus berupa tulisan di dalam tanda kutip, paling panjang {maxLength} huruf", fallback);
+    }
+
     // buat awalan kunci dan nama pengguna
     public string Name(string key, string fallback, int minLength)
     {

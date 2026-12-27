@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 namespace GtpsGuard.Web;
 
 internal sealed class WebMonitorService(
-    WebProxyHost host, UdpFilterHost game, AttackMode attack, Func<GuardConfig> readConfig, Func<bool> isProtecting,
+    WebProxyHost host, UdpFilterHost game, AttackMode attack, AttackBulletin bulletin, Func<GuardConfig> readConfig, Func<bool> isProtecting,
     TimeProvider time, ILogger<WebMonitorService> logger)
     : SupervisedService(time, logger)
 {
@@ -104,6 +104,9 @@ internal sealed class WebMonitorService(
 
     private void ReportAttack(AttackEvent? attackEvent)
     {
+        if (attackEvent is not null)
+            bulletin.Publish(new AttackNotice(AttackTarget.Web, attackEvent, readConfig().AttackDetection.Web.RequestsPerSecond));
+
         switch (attackEvent)
         {
             case AttackEvent.Started started:

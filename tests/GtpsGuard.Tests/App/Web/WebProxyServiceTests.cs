@@ -109,6 +109,18 @@ public class WebProxyServiceTests
     }
 
     [Fact]
+    public async Task Proxy_that_stops_answering_is_started_again()
+    {
+        var isDeaf = true;
+        await using var proxy = await new WebProxyFixture(isAnswering: (_, _) => Task.FromResult(!isDeaf)).StartAsync();
+
+        await WebProxyFixture.UntilAsync(() => proxy.Logger.MessagesAt(LogLevel.Error).Any(m => m.Contains("tidak menerima koneksi")));
+        isDeaf = false;
+        await WebProxyFixture.UntilAsync(() => proxy.Logger.MessagesAt(LogLevel.Information).Count(m => m.Contains("Proxy web jalan")) >= 2);
+        Assert.Equal(200, (await proxy.GetAsync()).Status);
+    }
+
+    [Fact]
     public async Task Turning_the_proxy_off_and_stopping_free_the_port()
     {
         await using var proxy = await new WebProxyFixture().StartAsync();

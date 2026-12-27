@@ -13,6 +13,7 @@ internal sealed class SecretStore(string path)
 
     public const string StoragePassword = "storage-password";
     public const string StorageKey = "storage-key";
+    public const string DiscordWebhook = "discord-webhook";
 
     // dibuat sendiri, jadi gak perlu muncul di --secret
     public const string CookieKey = "cookie-key";
@@ -21,6 +22,7 @@ internal sealed class SecretStore(string path)
     {
         [CertificatePassword] = "password file sertifikat .pfx",
         [StoragePassword] = "password Redis atau Memcached",
+        [DiscordWebhook] = "alamat webhook Discord",
         [StorageKey] = "kalimat rahasia yang sama di semua server yang berbagi penyimpanan"
     };
 
