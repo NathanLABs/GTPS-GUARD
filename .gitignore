@@ -19,6 +19,8 @@ lib/windivert/
 logs/
 /config.json
 /config.lastgood.json*
+/config.state.json*
+/config.secrets.json*
 *.log
 
 # Jangan pernah masuk repo

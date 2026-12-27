@@ -43,6 +43,10 @@ internal static class Program
                 Console.Error.WriteLine();
                 Console.Error.WriteLine(StartupOptions.Usage);
                 return InvalidSettings;
+
+            // boleh sambil GTPS-GUARD jalan, soalnya cuma nulis satu file
+            case StartupAction.SetSecret:
+                return SetSecret(options, console);
         }
 
         using var instance = SingleInstance.TryAcquire(@"Global\GTPS-GUARD");
@@ -78,6 +82,28 @@ internal static class Program
             Console.Error.WriteLine($"GTPS-GUARD berhenti karena error: {error.Message}");
             return Failure;
         }
+    }
+
+    private static int SetSecret(StartupOptions options, ConsoleSession console)
+    {
+        var description = SecretStore.Known[options.SecretName];
+        Console.Write($"Ketik {description}, lalu Enter. Tulisannya tidak akan kelihatan. Kosongkan untuk menghapus: ");
+        var value = console.ReadHidden();
+        Console.WriteLine();
+        try
+        {
+            new SecretStore(SecretStore.PathFor(options.ConfigPath)).Write(options.SecretName, value);
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine($"Tidak bisa disimpan: {Wording.Reason(error)}. Jalankan lagi sebagai Administrator.");
+            return Failure;
+        }
+
+        Console.WriteLine(value.Length == 0 ? $"{options.SecretName} sudah dihapus." : $"{options.SecretName} sudah disimpan.");
+        if (Environment.GetEnvironmentVariable(SecretStore.VariableFor(options.SecretName)) is { Length: > 0 })
+            Console.WriteLine($"Tapi environment variable {SecretStore.VariableFor(options.SecretName)} masih ada, dan itu yang dipakai.");
+        return Success;
     }
 
     private static int CleanUp()

@@ -53,8 +53,20 @@ public class StartupOptionsTests
         Assert.Equal(StartupAction.Reject, StartupOptions.Parse(["--cleanup", "sekarang"], Folder).Action);
     }
 
+    [Fact]
+    public void Secret_can_be_stored_for_the_usual_or_another_config()
+    {
+        var usual = StartupOptions.Parse(["--secret", "cert-password"], Folder);
+        var other = StartupOptions.Parse(["--config", "D:/lain/server2.json", "--secret", "cert-password"], Folder);
+
+        Assert.Equal((StartupAction.SetSecret, @"C:\guard\config.json", "cert-password"), (usual.Action, usual.ConfigPath, usual.SecretName));
+        Assert.Equal((StartupAction.SetSecret, @"D:\lain\server2.json"), (other.Action, other.ConfigPath));
+        Assert.Contains("cert-password", StartupOptions.Parse(["--secret", "ngawur"], Folder).Message);
+    }
+
     [Theory]
     [InlineData("--konfig")]
+    [InlineData("--secret")]
     [InlineData("status")]
     [InlineData("--config")]
     [InlineData("--config", "")]

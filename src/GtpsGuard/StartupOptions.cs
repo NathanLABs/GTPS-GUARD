@@ -1,9 +1,12 @@
+using GtpsGuard.Windows;
+
 namespace GtpsGuard;
 
 internal enum StartupAction
 {
     Run,
     CleanUp,
+    SetSecret,
     ShowHelp,
     ShowVersion,
     Reject
@@ -11,10 +14,13 @@ internal enum StartupAction
 
 internal sealed record StartupOptions(StartupAction Action, string ConfigPath, string Message = "")
 {
+    public string SecretName { get; init; } = "";
+
     public const string Usage = """
         Cara pakai: GTPS-GUARD.exe [pilihan]
 
           --config <file>   memakai file pengaturan lain (bawaan: config.json di folder .exe)
+          --secret <nama>   menyimpan password dengan enkripsi Windows, contoh: --secret cert-password
           --cleanup         menghapus semua aturan firewall buatan GTPS-GUARD, lalu keluar
           --version         menampilkan versi
           --help            menampilkan bantuan ini
@@ -26,12 +32,19 @@ internal sealed record StartupOptions(StartupAction Action, string ConfigPath, s
         ["--help" or "-h" or "/?"] => new(StartupAction.ShowHelp, ""),
         ["--version"] => new(StartupAction.ShowVersion, ""),
         ["--cleanup"] => new(StartupAction.CleanUp, ""),
+        ["--secret", ..] => ReadSecret(args, Path.Combine(baseFolder, "config.json")),
+        ["--config", var path, "--secret", ..] when IsUsablePath(path) => ReadSecret([.. args.Skip(2)], Path.GetFullPath(path)),
         ["--config", var path] when Directory.Exists(path) =>
             new(StartupAction.Reject, "", @"--config harus menunjuk ke file, bukan folder. Contoh: --config D:\gtps\config.json"),
         ["--config", var path] when IsUsablePath(path) => new(StartupAction.Run, Path.GetFullPath(path)),
         ["--config", ..] => new(StartupAction.Reject, "", @"--config harus diikuti lokasi file, contoh: --config D:\gtps\config.json"),
         _ => new(StartupAction.Reject, "", $"Pilihan \"{args[0]}\" tidak dikenal.")
     };
+
+    private static StartupOptions ReadSecret(IReadOnlyList<string> args, string configPath) =>
+        args is [_, var name] && SecretStore.Known.ContainsKey(name)
+            ? new(StartupAction.SetSecret, configPath) { SecretName = name }
+            : new(StartupAction.Reject, "", $"--secret harus diikuti salah satu nama ini: {string.Join(", ", SecretStore.Known.Keys)}");
 
     private static bool IsUsablePath(string path) =>
         !string.IsNullOrWhiteSpace(path) && path.IndexOfAny(Path.GetInvalidPathChars()) < 0;
