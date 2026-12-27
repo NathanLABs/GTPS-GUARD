@@ -58,10 +58,26 @@ public sealed class AttackModeTests : IDisposable
         _attack.Choose(AttackSetting.On);
         Assert.Equal(AttackSetting.On, Start().Setting);
 
-        _config = _config with { Web = _config.Web with { UnderAttack = new UnderAttackConfig { Mode = AttackSetting.Off } } };
+        Configure(AttackSetting.Off);
         Assert.Equal(AttackSetting.Off, _attack.Setting);
         Assert.Equal(AttackSetting.Off, Start().Setting);
     }
+
+    [Fact]
+    public void Old_choice_does_not_come_back_when_the_config_is_set_back()
+    {
+        _attack.Choose(AttackSetting.On);
+        Configure(AttackSetting.Off);
+        Observe(10, seconds: 1);
+
+        Configure(AttackSetting.Auto);
+
+        Assert.Equal(AttackSetting.Auto, _attack.Setting);
+        Assert.Equal(AttackSetting.Auto, Start().Setting);
+    }
+
+    private void Configure(AttackSetting mode) =>
+        _config = _config with { Web = _config.Web with { UnderAttack = new UnderAttackConfig { Mode = mode } } };
 
     private AttackMode Start() => new(() => _config, StateStore.Open(_folder.PathOf("state.json"), out _));
 

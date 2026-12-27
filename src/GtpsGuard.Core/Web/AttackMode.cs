@@ -43,6 +43,10 @@ public sealed class AttackMode(Func<GuardConfig> readConfig, StateStore state)
 
     public AttackEvent? Observe(double requestsPerSecond, TimeSpan elapsed)
     {
+        // config-nya sudah diganti, jangan sampai pilihan lama hidup lagi pas diganti balik
+        if (state.Current is { ChosenAttack: not null } current && current.ConfigAttackThen != readConfig().Web.UnderAttack.Mode)
+            state.Change(before => before with { ChosenAttack = null });
+
         var attackEvent = _detector.Observe(requestsPerSecond, elapsed, readConfig().AttackDetection.Web.Limits);
         _isDetected = _detector.IsUnderAttack;
         return attackEvent;
