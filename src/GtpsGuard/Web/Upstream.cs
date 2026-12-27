@@ -17,6 +17,7 @@ internal sealed class Upstream : IDisposable
     private readonly HttpMessageInvoker _fresh;
     private readonly Uri _address;
     private readonly IPAddress? _loopback;
+    private volatile bool _keepsConnections;
 
     public Upstream(WebConfig web)
     {
@@ -30,10 +31,16 @@ internal sealed class Upstream : IDisposable
         _fresh = CreateInvoker(TimeSpan.Zero);
     }
 
-    // login selalu pakai koneksi baru, soalnya koneksi bekas bisa keburu ditutup servernya
-    public HttpMessageInvoker InvokerFor(string method) => CanReuse(method) ? _reused : _fresh;
+    // banyak .exe gtps nutup koneksinya diam-diam, request berikutnya yang numpang jadi gagal.
+    // makanya baru dipakai ulang kalau servernya bilang sanggup, dan gak pernah buat login
+    public HttpMessageInvoker InvokerFor(string method) => _keepsConnections && MayReuse(method) ? _reused : _fresh;
 
-    public static bool CanReuse(string method) => method is "GET" or "HEAD";
+    public static bool MayReuse(string method) => method is "GET" or "HEAD";
+
+    public void NoteAnswer(HttpResponseMessage answer) =>
+        _keepsConnections = answer.Headers.ConnectionClose != true
+            && (answer.Headers.Contains("Keep-Alive")
+                || answer.Headers.Connection.Contains("keep-alive", StringComparer.OrdinalIgnoreCase));
 
     // tiap pengunjung keluar dari 127.x.x.x yang beda. ada .exe gtps yang nge-ban IP kalau
     // request-nya kebanyakan, kalau semuanya dari 127.0.0.1 ya semua orang ikut keban

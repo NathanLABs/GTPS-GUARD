@@ -218,10 +218,15 @@ public class LimitTests
         proxy.Game.ThinkingTime = TimeSpan.FromSeconds(1);
         proxy.IsProtecting = true;
 
-        var answers = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => proxy.GetAsync()));
+        var greedy = Enumerable.Range(0, 20).Select(_ => proxy.GetAsync()).ToList();
+        await WebProxyFixture.UntilAsync(() => proxy.Game.MostBusy == 10);
+        var other = proxy.GetAsync("/lain", from: "127.9.0.2");
+        await WebProxyFixture.UntilAsync(() => proxy.Game.Requests.Any(r => r.Line.Contains("/lain")));
 
-        Assert.Equal(10, answers.Count(a => a.Status == 200));
-        Assert.Equal(10, answers.Count(a => a.Status == 503));
+        Assert.InRange(greedy.Count(g => g.IsCompleted), 0, 10);
+        Assert.Equal(200, (await other).Status);
+        Assert.All(await Task.WhenAll(greedy), a => Assert.Equal(200, a.Status));
+        Assert.Equal(11, proxy.Game.MostBusy);
     }
 
     [Fact]

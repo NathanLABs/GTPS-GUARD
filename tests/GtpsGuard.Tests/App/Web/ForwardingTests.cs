@@ -156,6 +156,7 @@ public class ForwardingTests
     public async Task Login_never_travels_over_a_connection_the_game_server_may_have_closed()
     {
         await using var proxy = await new WebProxyFixture(new GameWebServer { KeepsConnections = true }).StartAsync();
+        proxy.Game.Answer = _ => GameWebServer.Reply("ok", headers: "Connection: keep-alive\r\n");
         await using var visitor = await proxy.VisitAsync();
         for (var i = 0; i < 3; i++)
         {
@@ -166,13 +167,25 @@ public class ForwardingTests
         Assert.Equal(3, proxy.Game.Connections);
         Assert.All(proxy.Game.Requests, r => Assert.Equal(["close"], r.ValuesOf("Connection")));
 
-        for (var i = 0; i < 3; i++)
+        for (var i = 0; i < 5; i++)
         {
             await visitor.GetAsync("/cache/a.png");
             await visitor.ReadAsync();
         }
 
-        Assert.Equal(4, proxy.Game.Connections);
+        // yang pertama buat nyoba, sisanya numpang di satu koneksi
+        Assert.Equal(5, proxy.Game.Connections);
+    }
+
+    [Fact]
+    public async Task Game_server_that_closes_without_a_word_never_costs_anyone_a_file()
+    {
+        await using var proxy = await new WebProxyFixture().StartAsync();
+
+        var files = await Task.WhenAll(Enumerable.Range(0, 200).Select(i => proxy.GetAsync($"/cache/{i}.png", from: $"127.9.0.{1 + i % 3}")));
+
+        Assert.All(files, file => Assert.Equal(200, file.Status));
+        Assert.Equal(200, proxy.Game.Connections);
     }
 
     [Theory]

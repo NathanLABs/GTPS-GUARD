@@ -1,3 +1,4 @@
+using GtpsGuard.Net;
 using GtpsGuard.Web;
 using Microsoft.Extensions.Time.Testing;
 
@@ -9,8 +10,15 @@ public class UpstreamGateTests
 
     private readonly FakeTimeProvider _time = new();
     private readonly UpstreamGate _gate;
+    private readonly VisitorTable _visitors;
+    private readonly Queue<Visitor> _inside = [];
+    private int _lastVisitor;
 
-    public UpstreamGateTests() => _gate = new UpstreamGate(_time);
+    public UpstreamGateTests()
+    {
+        _gate = new UpstreamGate(_time);
+        _visitors = new VisitorTable(_time);
+    }
 
     [Fact]
     public async Task Strangers_leave_a_quarter_of_the_places_to_people_who_play_here()
@@ -36,14 +44,14 @@ public class UpstreamGateTests
         var second = Enter();
         var regular = Enter(isRegular: true);
 
-        _gate.Leave(8);
+        Leave();
         Assert.True(await regular);
         Assert.False(first.IsCompleted);
 
-        _gate.Leave(8);
-        _gate.Leave(8);
+        Leave();
+        Leave();
         Assert.False(first.IsCompleted);
-        _gate.Leave(8);
+        Leave();
         Assert.True(await first);
         Assert.False(second.IsCompleted);
     }
@@ -59,7 +67,7 @@ public class UpstreamGateTests
         Assert.False(await impatient);
 
         var next = Enter();
-        _gate.Leave(8);
+        Leave();
         Assert.True(await next);
     }
 
@@ -69,11 +77,11 @@ public class UpstreamGateTests
         for (var i = 0; i < 6; i++)
             await Enter();
         using var left = new CancellationTokenSource();
-        var waiting = _gate.EnterAsync(isRegular: false, 8, Patience, left.Token);
+        var waiting = _gate.EnterAsync(NewVisitor(), isRegular: false, 8, Patience, left.Token);
         await left.CancelAsync();
         Assert.False(await waiting);
 
-        _gate.Leave(8);
+        Leave();
         Assert.True(await Enter());
         Assert.Equal(6, _gate.Active);
     }
@@ -95,23 +103,24 @@ public class UpstreamGateTests
         for (var i = 0; i < 6; i++)
             await Enter();
 
-        Assert.True(await _gate.EnterAsync(isRegular: false, 100, Patience, CancellationToken.None));
+        Assert.True(await _gate.EnterAsync(NewVisitor(), isRegular: false, 100, Patience, CancellationToken.None));
     }
 
     [Fact]
     public async Task Nobody_is_counted_twice_or_lost_under_pressure()
     {
         var most = 0;
+        var visitors = Enumerable.Range(0, 30).Select(_ => NewVisitor()).ToList();
         await Task.WhenAll(Enumerable.Range(0, 200).Select(i => Task.Run(async () =>
         {
             for (var round = 0; round < 50; round++)
             {
-                if (!await _gate.EnterAsync(isRegular: i % 5 == 0, 40, Patience, CancellationToken.None))
+                if (!await _gate.EnterAsync(visitors[i % 30], isRegular: i % 5 == 0, 40, Patience, CancellationToken.None))
                     continue;
 
                 InterlockedMax(ref most, _gate.Active);
                 await Task.Yield();
-                _gate.Leave(40);
+                _gate.Leave(visitors[i % 30], 40);
             }
         })));
 
@@ -119,7 +128,56 @@ public class UpstreamGateTests
         Assert.InRange(most, 2, 40);
     }
 
-    private Task<bool> Enter(bool isRegular = false) => _gate.EnterAsync(isRegular, 8, Patience, CancellationToken.None);
+    [Fact]
+    public async Task One_visitor_waits_for_his_own_requests_without_holding_up_the_others()
+    {
+        var greedy = NewVisitor();
+        Task<bool> EnterGreedy() => _gate.EnterAsync(greedy, isRegular: false, 100, Patience, CancellationToken.None);
+
+        for (var i = 0; i < 25; i++)
+            Assert.True(await EnterGreedy());
+        var waiting = Enumerable.Range(0, 100).Select(_ => EnterGreedy()).ToList();
+        Assert.All(waiting, w => Assert.False(w.IsCompleted));
+        Assert.False(await EnterGreedy());
+
+        Assert.True(await _gate.EnterAsync(NewVisitor(), isRegular: false, 100, Patience, CancellationToken.None));
+        _gate.Leave(greedy, 100);
+        Assert.True(await waiting[0]);
+        Assert.False(waiting[1].IsCompleted);
+        Assert.Equal(26, _gate.Active);
+    }
+
+    [Fact]
+    public async Task Someone_behind_a_visitor_who_must_wait_is_let_in_first()
+    {
+        var greedy = NewVisitor();
+        for (var i = 0; i < 4; i++)
+            await _gate.EnterAsync(greedy, isRegular: false, 8, Patience, CancellationToken.None);
+        var others = new[] { NewVisitor(), NewVisitor() };
+        foreach (var other in others)
+            await _gate.EnterAsync(other, isRegular: false, 8, Patience, CancellationToken.None);
+        var stuck = _gate.EnterAsync(greedy, isRegular: false, 8, Patience, CancellationToken.None);
+        var next = Enter();
+
+        _gate.Leave(others[0], 8);
+
+        Assert.True(await next);
+        Assert.False(stuck.IsCompleted);
+    }
+
+    private Visitor NewVisitor() => _visitors.Hold(new ClientAddress((UInt128)(++_lastVisitor) << 64));
+
+    private async Task<bool> Enter(bool isRegular = false)
+    {
+        var visitor = NewVisitor();
+        if (!await _gate.EnterAsync(visitor, isRegular, 8, Patience, CancellationToken.None))
+            return false;
+
+        _inside.Enqueue(visitor);
+        return true;
+    }
+
+    private void Leave() => _gate.Leave(_inside.Dequeue(), 8);
 
     private static void InterlockedMax(ref int target, int value)
     {

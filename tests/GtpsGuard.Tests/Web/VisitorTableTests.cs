@@ -131,17 +131,6 @@ public class VisitorTableTests
     }
 
     [Fact]
-    public void Only_so_many_requests_of_one_address_are_passed_on_at_the_same_time()
-    {
-        var visitor = _table.Hold(Address(1));
-
-        Assert.Equal(12, Enumerable.Range(0, 100).Count(_ => visitor.TryStart(most: 12)));
-        visitor.Finish();
-        Assert.True(visitor.TryStart(most: 12));
-        Assert.False(visitor.TryStart(most: 12));
-    }
-
-    [Fact]
     public void Address_that_keeps_getting_refused_deserves_a_ban_once()
     {
         var visitor = _table.Hold(Address(1));
@@ -191,6 +180,9 @@ public class VisitorTableTests
         Assert.Equal(100, _table.Count);
         _table.Release(crowd);
         Assert.Equal(WebVerdict.Passed, Open(crowd));
+
+        // hitungannya gabungan orang banyak, jadi gak adil kalau satu alamat yang kena ban
+        Assert.All(Enumerable.Range(0, 500), _ => Assert.False(crowd.NoteRefusal(perMinute: 60, Now)));
     }
 
     [Fact]

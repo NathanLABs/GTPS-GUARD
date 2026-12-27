@@ -102,6 +102,9 @@ internal sealed class WebProxy : IAsyncDisposable
         kestrel.Limits.MinRequestBodyDataRate = new MinDataRate(slowest, SlownessGrace);
         kestrel.Limits.MinResponseDataRate = new MinDataRate(slowest, SlownessGrace);
         kestrel.Limits.MaxRequestBodySize = web.Limits.BodyKilobytes * 1024L;
+
+        // bawaannya 1 MB per koneksi, dikali ribuan koneksi RAM-nya habis
+        kestrel.Limits.MaxRequestBufferSize = 32 * 1024;
         kestrel.Limits.MaxRequestHeadersTotalSize = 32 * 1024;
         kestrel.Limits.MaxRequestLineSize = 8 * 1024;
         kestrel.Limits.MaxRequestHeaderCount = 100;

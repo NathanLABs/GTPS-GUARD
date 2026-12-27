@@ -104,7 +104,7 @@ internal sealed class RequestGuard(
         HttpContext context, WebConfig web, ClientAddress address, Visitor visitor, RequestKind kind)
     {
         var places = web.Limits.UpstreamRequests;
-        if (!visitor.TryStart(Math.Max(4, places / 4)))
+        if (!await host.Gate.EnterAsync(visitor, isRegular(address), places, Patience, context.RequestAborted))
         {
             host.Counters.NoteRefusal(WebVerdict.ServerBusy);
             await RefuseAsync(context, StatusCodes.Status503ServiceUnavailable, "Server sedang ramai. Coba lagi sebentar.");
@@ -113,32 +113,18 @@ internal sealed class RequestGuard(
 
         try
         {
-            if (!await host.Gate.EnterAsync(isRegular(address), places, Patience, context.RequestAborted))
-            {
-                host.Counters.NoteRefusal(WebVerdict.ServerBusy);
-                await RefuseAsync(context, StatusCodes.Status503ServiceUnavailable, "Server sedang ramai. Coba lagi sebentar.");
-                return;
-            }
-
-            try
-            {
-                await forwarder.SendAsync(context, web, address, kind);
-            }
-            finally
-            {
-                host.Gate.Leave(places);
-            }
+            await forwarder.SendAsync(context, web, address, kind);
         }
         finally
         {
-            visitor.Finish();
+            host.Gate.Leave(visitor, places);
         }
     }
 
     // ditampung dulu di sini, biar pengirim yang lambat gak nahan web server game
     private static async Task<bool> TryReceiveBodyAsync(HttpContext context)
     {
-        const int most = 64 * 1024;
+        const int most = 32 * 1024;
         if (context.Features.Get<IHttpRequestBodyDetectionFeature>() is not { CanHaveBody: true })
             return true;
 

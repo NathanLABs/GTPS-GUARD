@@ -28,7 +28,7 @@ public sealed class VisitorTable
         _time = time;
         _capacity = capacity;
         _secondsPerTick = 1.0 / time.TimestampFrequency;
-        _crowd = new Visitor(default, _secondsPerTick);
+        _crowd = new Visitor(default, _secondsPerTick, isShared: true);
     }
 
     public int Count => Volatile.Read(ref _count);

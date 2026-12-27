@@ -11,6 +11,7 @@ public sealed class Visitor
 
     private readonly Lock _lock = new();
     private readonly double _secondsPerTick;
+    private readonly bool _isShared;
 
     private TokenBucket _connections;
     private TokenBucket _pages;
@@ -18,18 +19,23 @@ public sealed class Visitor
     private TokenBucket _assets;
     private TokenBucket _patience;
     private int _open;
-    private int _running;
     private int _holds;
     private long _seenAt;
     private bool _isGone;
 
-    internal Visitor(ClientAddress address, double secondsPerTick)
+    internal Visitor(ClientAddress address, double secondsPerTick, bool isShared = false)
     {
         Address = address;
         _secondsPerTick = secondsPerTick;
+        _isShared = isShared;
     }
 
     public ClientAddress Address { get; }
+
+    // dua ini cuma boleh disentuh UpstreamGate, di dalam kuncinya
+    internal int Running { get; set; }
+
+    internal int Waiting { get; set; }
 
     public bool TryRequest(RequestKind kind, WebLimitsConfig limits, long now)
     {
@@ -45,29 +51,10 @@ public sealed class Visitor
         }
     }
 
-    // berapa request yang lagi dikerjain server game buat alamat ini
-    public bool TryStart(int most)
-    {
-        lock (_lock)
-        {
-            if (_running >= most)
-                return false;
-
-            _running++;
-            return true;
-        }
-    }
-
-    public void Finish()
-    {
-        lock (_lock)
-            _running--;
-    }
-
     // true = sudah keterlaluan, waktunya diban
     public bool NoteRefusal(int perMinute, long now)
     {
-        if (perMinute == 0)
+        if (perMinute == 0 || _isShared)
             return false;
 
         lock (_lock)

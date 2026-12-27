@@ -28,6 +28,28 @@ public class WebProxyServiceTests
         Assert.Equal(200, (await proxy.GetAsync()).Status);
     }
 
+    [Fact(Skip = Machine.NeedsAdministrator, SkipUnless = nameof(Machine.IsAdministrator), SkipType = typeof(Machine))]
+    public async Task Default_setting_listens_everywhere_and_names_whoever_holds_the_port()
+    {
+        await using var proxy = new WebProxyFixture();
+        proxy.Web = proxy.Web with { ListenAddress = null };
+        using (var other = new TcpListener(IPAddress.Any, proxy.HttpPort))
+        {
+            other.Start();
+            await proxy.Service.StartAsync(TestContext.Current.CancellationToken);
+            await WebProxyFixture.UntilAsync(() => proxy.Host.Status.State == WebState.Failed);
+        }
+
+        await WebProxyFixture.UntilAsync(() => proxy.Host.Status.State == WebState.Running);
+        Assert.Equal(200, (await proxy.GetAsync(from: "127.9.0.5")).Status);
+        using var visitor = new HttpClient();
+        await visitor.GetStringAsync($"http://{WebProxyFixture.FindOwnAddress()}:{proxy.HttpPort}/", TestContext.Current.CancellationToken);
+        await visitor.GetStringAsync($"http://[::1]:{proxy.HttpPort}/", TestContext.Current.CancellationToken);
+        Assert.Equal(
+            ["127.9.0.5", WebProxyFixture.FindOwnAddress().ToString(), "::1"],
+            proxy.Game.Requests.Select(r => r.ValuesOf("X-Forwarded-For").Single()));
+    }
+
     [Fact]
     public async Task Address_that_this_computer_does_not_have_is_explained()
     {

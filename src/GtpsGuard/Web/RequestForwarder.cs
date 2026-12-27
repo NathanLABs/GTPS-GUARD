@@ -23,7 +23,7 @@ internal sealed class RequestForwarder(IHttpForwarder forwarder, Upstream upstre
 
         var error = await forwarder.SendAsync(
             context, upstream.PrefixFor(visitor), upstream.InvokerFor(method), request,
-            new HeaderTransformer(visitor, isTrusted, isLastRequest: !Upstream.CanReuse(method)), context.RequestAborted);
+            new HeaderTransformer(upstream, visitor, isTrusted), context.RequestAborted);
 
         if (error == ForwarderError.None)
         {
@@ -39,7 +39,7 @@ internal sealed class RequestForwarder(IHttpForwarder forwarder, Upstream upstre
         await RequestGuard.RefuseAsync(context, context.Response.StatusCode, "Server game sedang tidak bisa dihubungi. Coba lagi sebentar.");
     }
 
-    private sealed class HeaderTransformer(ClientAddress visitor, bool isTrusted, bool isLastRequest) : HttpTransformer
+    private sealed class HeaderTransformer(Upstream upstream, ClientAddress visitor, bool isTrusted) : HttpTransformer
     {
         private const string ForwardedProto = "X-Forwarded-Proto";
 
@@ -73,7 +73,15 @@ internal sealed class RequestForwarder(IHttpForwarder forwarder, Upstream upstre
 
             // isinya sudah lengkap di sini, gak usah nunggu izin 100-continue
             request.Headers.ExpectContinue = null;
-            request.Headers.ConnectionClose = isLastRequest ? true : null;
+            request.Headers.ConnectionClose = Upstream.MayReuse(context.Request.Method) ? null : true;
+        }
+
+        public override ValueTask<bool> TransformResponseAsync(
+            HttpContext context, HttpResponseMessage? answer, CancellationToken cancellation)
+        {
+            if (answer is not null && Upstream.MayReuse(context.Request.Method))
+                upstream.NoteAnswer(answer);
+            return base.TransformResponseAsync(context, answer, cancellation);
         }
 
         // alamatnya diterusin persis kayak yang dikirim, jangan sampai %7C berubah jadi |
