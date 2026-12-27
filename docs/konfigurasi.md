@@ -90,7 +90,7 @@ Halaman biasa, login, dan file game punya jatah masing-masing. Jadi orang yang m
 
 Batas ini sengaja longgar karena ratusan pemain HP bisa memakai satu IP. Untuk IPv6, satu jaringan /64 dihitung sebagai satu IP.
 
-`connections` adalah jumlah koneksi web untuk semua pengunjung. Makin sedikit tempat yang kosong, makin kecil jatah tiap IP, dan seperenam belas tempat terakhir disimpan untuk alamat yang pernah main di server Anda. Tiap koneksi memakai memori, jadi jangan dinaikkan jauh-jauh di VPS dengan RAM kecil.
+`connections` adalah jumlah koneksi web untuk semua pengunjung. Makin sedikit tempat yang kosong, makin kecil jatah tiap IP, dan seperenam belas tempat terakhir disimpan untuk alamat yang pernah main di server Anda. Tiap koneksi memakai memori, jadi jangan dinaikkan jauh-jauh di VPS dengan RAM kecil. Sebagai gambaran, 8.000 koneksi HTTPS yang sengaja dibuat lambat menaikkan pemakaian RAM ke sekitar 290 MB.
 
 `upstreamRequests` membatasi berapa request yang dikerjakan `.exe` GTPS pada saat yang sama. Sisanya antre paling lama 10 detik. Seperempat tempatnya disimpan untuk alamat yang pernah main. Kecilkan kalau web server Anda hanya kuat menangani sedikit request.
 
