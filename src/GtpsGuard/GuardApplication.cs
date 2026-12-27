@@ -9,6 +9,7 @@ using GtpsGuard.Logging;
 using GtpsGuard.Monitoring;
 using GtpsGuard.Net;
 using GtpsGuard.Protection;
+using GtpsGuard.Storage;
 using GtpsGuard.Terminal;
 using GtpsGuard.Web;
 using GtpsGuard.Windows;
@@ -165,7 +166,13 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
         .AddSingleton(s => new ProtectionChecks(
             config, s.GetRequiredService<IPacketDriver>(), s.GetRequiredService<IFirewall>(),
             () => Environment.IsPrivilegedProcess, OpenUdpPorts.Read, RdpPorts.Read,
-            () => s.GetRequiredService<WebChecks>().RunAsync().GetAwaiter().GetResult()))
+            () =>
+            [
+                .. s.GetRequiredService<WebChecks>().RunAsync().GetAwaiter().GetResult(),
+                .. s.GetRequiredService<StorageService>().CheckAsync().GetAwaiter().GetResult()
+            ]))
+        .AddSingleton<StorageService>()
+        .AddHostedService(s => s.GetRequiredService<StorageService>())
         .AddSingleton(s => new ProtectGate(
             s.GetRequiredService<ModeController>(), s.GetRequiredService<ProtectionChecks>().Run))
         .AddSingleton(s => new FirewallService(
@@ -279,7 +286,10 @@ internal sealed class GuardApplication(ConfigStore config, StateStore state, Con
     private GuardStatus ReadStatus(IServiceProvider services, BackgroundLineWriter file) => new(
         config.Current, services.GetRequiredService<ProtectionService>().ReadSnapshot(),
         services.GetRequiredService<TrafficMonitor>().Latest, OpenUdpPorts.Read(), _time.GetElapsedTime(_startedAt),
-        config.FilePath, config.UsesLastGoodCopy ? config.LastGoodName : null, config.LogFile.Folder, file.IsFailing);
+        config.FilePath, config.UsesLastGoodCopy ? config.LastGoodName : null, config.LogFile.Folder, file.IsFailing)
+    {
+        Storage = services.GetRequiredService<StorageService>().Status.Describe(_time.GetUtcNow())
+    };
 
     private LogEntry NewEntry(LogLevel level, string message, Exception? error = null) =>
         new(_time.GetLocalNow(), level, "Log", message, error);

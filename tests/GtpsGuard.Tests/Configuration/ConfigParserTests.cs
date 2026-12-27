@@ -1,4 +1,5 @@
 using GtpsGuard.Configuration;
+using GtpsGuard.Storage;
 using GtpsGuard.Web;
 using Microsoft.Extensions.Logging;
 
@@ -352,6 +353,59 @@ public class ConfigParserTests
 
         Assert.Equal(location, problem.Location);
         Assert.Contains(hint, problem.Message);
+    }
+
+    [Fact]
+    public void Storage_settings_are_read()
+    {
+        var storage = ParseValid("""
+            {
+              "storage": {
+                "type": "redis", "server": "[2001:db8::5]:6380", "tls": true, "user": "guard", "database": 3,
+                "prefix": "server-1", "compression": "zstd", "syncSeconds": 30
+              }
+            }
+            """).Storage;
+
+        Assert.Equal(
+            new StorageConfig
+            {
+                Type = StorageKind.Redis,
+                Host = "2001:db8::5",
+                Port = 6380,
+                Tls = true,
+                User = "guard",
+                Database = 3,
+                Prefix = "server-1",
+                Compression = CompressionKind.Zstd,
+                SyncSeconds = 30
+            },
+            storage);
+        Assert.Equal("[2001:db8::5]:6380", storage.Address);
+        Assert.Equal(StorageKind.Memory, ParseValid("{}").Storage.Type);
+    }
+
+    [Theory]
+    [InlineData("type", "\"mysql\"", "\"memcached\"")]
+    [InlineData("server", "\"127.0.0.1\"", "127.0.0.1:6379")]
+    [InlineData("server", "\"redis://127.0.0.1:6379\"", "127.0.0.1:6379")]
+    [InlineData("server", "\"127.0.0.1:70000\"", "127.0.0.1:6379")]
+    [InlineData("prefix", "\"\"", "huruf, angka")]
+    [InlineData("prefix", "\"a b\"", "huruf, angka")]
+    [InlineData("compression", "\"rar\"", "\"snappy\"")]
+    [InlineData("syncSeconds", "1", "5 sampai 3600")]
+    public void Wrong_storage_setting_is_explained(string key, string value, string hint)
+    {
+        var problem = ParseSingleProblem($$"""{ "storage": { "{{key}}": {{value}} } }""");
+
+        Assert.Equal($"storage.{key}", problem.Location);
+        Assert.Contains(hint, problem.Message);
+    }
+
+    [Fact]
+    public void Password_in_the_config_is_not_accepted()
+    {
+        Assert.Equal("storage.password", ParseUnknownKey("""{ "storage": { "password": "rahasia" } }""").Location);
     }
 
     [Fact]

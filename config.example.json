@@ -75,6 +75,17 @@
     "forgetAfterHours": 24
   },
 
+  "storage": {
+    "type": "memory", // memory, redis, memcached
+    "server": "127.0.0.1:6379", // password-nya lewat GTPS-GUARD.exe --secret storage-password
+    "tls": false,
+    "user": "",
+    "database": 0, // cuma buat redis
+    "prefix": "gtpsguard",
+    "compression": "none", // none, lzw, brotli, zstd, zlib, gzip, snappy
+    "syncSeconds": 15
+  },
+
   "monitor": {
     "statusEverySeconds": 10, // 0 = mati
     "summaryMinutes": 5

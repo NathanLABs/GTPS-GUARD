@@ -8,7 +8,10 @@ namespace GtpsGuard.Commands;
 
 public sealed record GuardStatus(
     GuardConfig Config, ProtectionSnapshot Protection, MonitorSnapshot? Traffic, IReadOnlySet<int> OpenUdpPorts,
-    TimeSpan Uptime, string ConfigPath, string? CopyInUse, string LogFolder, bool LogIsFailing);
+    TimeSpan Uptime, string ConfigPath, string? CopyInUse, string LogFolder, bool LogIsFailing)
+{
+    public string Storage { get; init; } = "";
+}
 
 public static class StatusText
 {
@@ -71,6 +74,7 @@ public static class StatusText
             ? $"aktif di UDP {port}"
             : $"belum ada program yang membuka UDP {port}")));
 
+        rows.Add(("Penyimpanan", status.Storage));
         rows.Add(("Berjalan selama", Wording.Duration(status.Uptime)));
         rows.Add(("Config", status.CopyInUse is { } copy
             ? $"{status.ConfigPath} bermasalah, yang dipakai {copy}"

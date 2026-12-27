@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="StackExchange.Redis" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
     <PackageReference Include="Yarp.ReverseProxy" />
   </ItemGroup>

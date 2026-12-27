@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using GtpsGuard.Net;
+using GtpsGuard.Storage;
 using GtpsGuard.Web;
 using Microsoft.Extensions.Logging;
 
@@ -33,6 +34,24 @@ public static partial class ConfigParser
     {
         ["monitor"] = GuardMode.Monitor,
         ["protect"] = GuardMode.Protect
+    };
+
+    private static readonly Dictionary<string, StorageKind> StorageKinds = new()
+    {
+        ["memory"] = StorageKind.Memory,
+        ["redis"] = StorageKind.Redis,
+        ["memcached"] = StorageKind.Memcached
+    };
+
+    private static readonly Dictionary<string, CompressionKind> CompressionKinds = new()
+    {
+        ["none"] = CompressionKind.None,
+        ["lzw"] = CompressionKind.Lzw,
+        ["brotli"] = CompressionKind.Brotli,
+        ["zstd"] = CompressionKind.Zstd,
+        ["zlib"] = CompressionKind.Zlib,
+        ["gzip"] = CompressionKind.GZip,
+        ["snappy"] = CompressionKind.Snappy
     };
 
     private static readonly Dictionary<string, AttackSetting> AttackSettings = new()
@@ -113,6 +132,7 @@ public static partial class ConfigParser
                 Minutes = ban.RisingIntegers("minutes", defaults.Ban.Minutes, MaxBanSteps, MaxBanMinutes),
                 ForgetAfterHours = ban.Integer("forgetAfterHours", defaults.Ban.ForgetAfterHours, 1, 720)
             }),
+            Storage = root.Section("storage", storage => ReadStorage(storage, defaults.Storage)),
             Monitor = root.Section("monitor", monitor => new MonitorConfig
             {
                 StatusEverySeconds = monitor.Integer("statusEverySeconds", defaults.Monitor.StatusEverySeconds, 0, 3600),
@@ -124,6 +144,23 @@ public static partial class ConfigParser
                 Web = detection.Section("web", web => ReadWebAttack(web, defaults.AttackDetection.Web))
             }),
             Logging = root.Section("logging", logging => ReadLogging(logging, defaults.Logging))
+        };
+    }
+
+    private static StorageConfig ReadStorage(ConfigSection storage, StorageConfig defaults)
+    {
+        var (host, port) = storage.HostAndPort("server", (defaults.Host, defaults.Port));
+        return new StorageConfig
+        {
+            Type = storage.Choice("type", defaults.Type, StorageKinds),
+            Host = host,
+            Port = port,
+            Tls = storage.Boolean("tls", defaults.Tls),
+            User = storage.Name("user", defaults.User, minLength: 0),
+            Database = storage.Integer("database", defaults.Database, 0, 1_000),
+            Prefix = storage.Name("prefix", defaults.Prefix, minLength: 1),
+            Compression = storage.Choice("compression", defaults.Compression, CompressionKinds),
+            SyncSeconds = storage.Integer("syncSeconds", defaults.SyncSeconds, 5, 3_600)
         };
     }
 

@@ -1,6 +1,7 @@
 using System.Net;
 using GtpsGuard.Monitoring;
 using GtpsGuard.Net;
+using GtpsGuard.Storage;
 using GtpsGuard.Web;
 using Microsoft.Extensions.Logging;
 
@@ -25,6 +26,8 @@ public sealed record GuardConfig
     public AccessConfig Access { get; init; } = new();
 
     public BanConfig Ban { get; init; } = new();
+
+    public StorageConfig Storage { get; init; } = new();
 
     public MonitorConfig Monitor { get; init; } = new();
 
@@ -148,6 +151,36 @@ public sealed record BanConfig
     public IReadOnlyList<int> Minutes { get; init; } = [10, 60, 1440];
 
     public int ForgetAfterHours { get; init; } = 24;
+}
+
+public enum StorageKind
+{
+    Memory,
+    Redis,
+    Memcached
+}
+
+public sealed record StorageConfig
+{
+    public StorageKind Type { get; init; } = StorageKind.Memory;
+
+    public string Host { get; init; } = "127.0.0.1";
+
+    public int Port { get; init; } = 6379;
+
+    public bool Tls { get; init; }
+
+    public string User { get; init; } = "";
+
+    public int Database { get; init; }
+
+    public string Prefix { get; init; } = "gtpsguard";
+
+    public CompressionKind Compression { get; init; } = CompressionKind.None;
+
+    public int SyncSeconds { get; init; } = 15;
+
+    public string Address => Host.Contains(':') ? $"[{Host}]:{Port}" : $"{Host}:{Port}";
 }
 
 public sealed record MonitorConfig

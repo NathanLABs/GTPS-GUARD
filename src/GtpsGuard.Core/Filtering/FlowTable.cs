@@ -23,6 +23,7 @@ public sealed class FlowTable
     private readonly int[] _halfOpen = new int[ushort.MaxValue + 1];
     private readonly int[] _slots = new int[ushort.MaxValue + 1];
     private readonly Lock _lock = new();
+    private readonly TimeProvider _time;
     private readonly double _secondsPerTick;
     private readonly int _capacity;
     private readonly int _mostRegulars;
@@ -38,6 +39,7 @@ public sealed class FlowTable
 
     public FlowTable(TimeProvider time, int capacity = 20_000, int mostRegulars = 20_000)
     {
+        _time = time;
         _secondsPerTick = 1.0 / time.TimestampFrequency;
         _capacity = capacity;
         _mostRegulars = mostRegulars;
@@ -85,6 +87,28 @@ public sealed class FlowTable
     public int SlotsUsedOn(int gamePort) => Volatile.Read(ref _slots[gamePort]);
 
     public bool IsRegular(ClientAddress address) => _regulars.ContainsKey(address.Network);
+
+    // jamnya dibulatkan, biar datanya gak dianggap berubah tiap kali pemain dibalas
+    public IReadOnlyList<RegularRecord> ExportRegulars()
+    {
+        var now = _time.GetTimestamp();
+        var clock = _time.GetUtcNow().ToUnixTimeSeconds();
+        return [.. _regulars.Select(r => new RegularRecord(r.Key, (clock - (long)SecondsBetween(r.Value, now)) / 3600 * 3600))];
+    }
+
+    public void MergeRegulars(IEnumerable<RegularRecord> records)
+    {
+        var now = _time.GetTimestamp();
+        var clock = _time.GetUtcNow().ToUnixTimeSeconds();
+        foreach (var record in records)
+        {
+            var age = Math.Max(0, clock - record.SeenAt);
+            var seenAt = now - (long)(age / _secondsPerTick);
+            var isNewer = !_regulars.TryGetValue(record.Address.Network, out var known) || SecondsBetween(known, seenAt) >= 3600;
+            if (isNewer && age < RegularLifetime && (known != 0 || _regulars.Count < _mostRegulars))
+                _regulars[record.Address.Network] = seenAt;
+        }
+    }
 
     public void NoteReply(in FlowKey key, long sentAt)
     {
@@ -221,3 +245,6 @@ public sealed class FlowTable
 
     private double SecondsBetween(long from, long to) => (to - from) * _secondsPerTick;
 }
+
+// SeenAt dalam detik unix
+public sealed record RegularRecord(ClientAddress Address, long SeenAt);

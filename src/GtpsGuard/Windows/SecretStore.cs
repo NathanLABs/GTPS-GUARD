@@ -11,12 +11,17 @@ internal sealed class SecretStore(string path)
 {
     public const string CertificatePassword = "cert-password";
 
+    public const string StoragePassword = "storage-password";
+    public const string StorageKey = "storage-key";
+
     // dibuat sendiri, jadi gak perlu muncul di --secret
     public const string CookieKey = "cookie-key";
 
     public static readonly IReadOnlyDictionary<string, string> Known = new Dictionary<string, string>
     {
-        [CertificatePassword] = "password file sertifikat .pfx"
+        [CertificatePassword] = "password file sertifikat .pfx",
+        [StoragePassword] = "password Redis atau Memcached",
+        [StorageKey] = "kalimat rahasia yang sama di semua server yang berbagi penyimpanan"
     };
 
     private static readonly byte[] Purpose = Encoding.UTF8.GetBytes("GTPS-GUARD");

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -104,6 +105,28 @@ internal sealed partial class ConfigSection(JsonElement element, string path, Li
             && url is { Scheme: "http" or "https", PathAndQuery: "/", Fragment: "", UserInfo: "" }
                 ? url
                 : Reject(key, $"harus seperti \"http://127.0.0.1:8080\" atau \"https://127.0.0.1:8444\", bukan {Shorten(value)}", fallback);
+    }
+
+    public (string Host, int Port) HostAndPort(string key, (string Host, int Port) fallback)
+    {
+        if (!TryGet(key, out var value))
+            return fallback;
+
+        return value.ValueKind == JsonValueKind.String && ServerAddress().Match(value.GetString()!) is { Success: true } match
+            && int.Parse(match.Groups["port"].Value, CultureInfo.InvariantCulture) is >= 1 and <= 65535 and var port
+                ? (match.Groups["host"].Value.Trim('[', ']'), port)
+                : Reject(key, $"harus nama atau IP server dan port-nya, contoh \"127.0.0.1:6379\", bukan {Shorten(value)}", fallback);
+    }
+
+    // buat awalan kunci dan nama pengguna
+    public string Name(string key, string fallback, int minLength)
+    {
+        if (!TryGet(key, out var value))
+            return fallback;
+
+        return value.ValueKind == JsonValueKind.String && value.GetString() is { } text && text.Length >= minLength && SimpleName().IsMatch(text)
+            ? text
+            : Reject(key, $"hanya boleh huruf, angka, titik, garis, dan garis bawah, paling panjang 40, bukan {Shorten(value)}", fallback);
     }
 
     public IReadOnlyList<string> FileNames(string key, int maxCount) =>
@@ -368,6 +391,12 @@ internal sealed partial class ConfigSection(JsonElement element, string path, Li
 
     [GeneratedRegex(@"\A[1-9][0-9]{0,2}(\.[0-9]{3})+\z")]
     private static partial Regex DottedNumber();
+
+    [GeneratedRegex(@"\A(?<host>[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\]):(?<port>[0-9]{1,5})\z")]
+    private static partial Regex ServerAddress();
+
+    [GeneratedRegex(@"\A[A-Za-z0-9._-]{0,40}\z")]
+    private static partial Regex SimpleName();
 
     [GeneratedRegex(@"\A/[^\s?#*\\]*\z")]
     private static partial Regex UrlPath();

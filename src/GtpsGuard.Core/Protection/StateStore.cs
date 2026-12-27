@@ -34,7 +34,7 @@ public sealed class StateStore
     {
         WriteIndented = true,
         RespectNullableAnnotations = true,
-        Converters = { new RangeConverter(), new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) }
+        Converters = { new AddressRangeJson(), new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) }
     };
 
     private readonly Lock _lock = new();
@@ -123,16 +123,5 @@ public sealed class StateStore
                 return new ConfigProblem(Path.GetFileName(_path), $"tidak bisa ditulis: {Wording.Reason(error)}");
             }
         }
-    }
-
-    private sealed class RangeConverter : JsonConverter<AddressRange>
-    {
-        public override AddressRange Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) =>
-            reader.TokenType == JsonTokenType.String && AddressRange.TryParse(reader.GetString()!, out var range, out _)
-                ? range
-                : throw new JsonException();
-
-        public override void Write(Utf8JsonWriter writer, AddressRange range, JsonSerializerOptions options) =>
-            writer.WriteStringValue(range.ToString());
     }
 }

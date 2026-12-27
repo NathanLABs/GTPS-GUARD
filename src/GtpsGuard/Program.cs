@@ -98,6 +98,12 @@ internal static class Program
         Console.Write($"Ketik {description}, lalu Enter. Tulisannya tidak akan kelihatan. Kosongkan untuk menghapus: ");
         var value = console.ReadHidden();
         Console.WriteLine();
+        if (options.SecretName == SecretStore.StorageKey && value.Length is > 0 and < 12)
+        {
+            Console.Error.WriteLine("Kalimatnya minimal 12 huruf.");
+            return Failure;
+        }
+
         try
         {
             new SecretStore(SecretStore.PathFor(options.ConfigPath)).Write(options.SecretName, value);
